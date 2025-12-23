@@ -1,5 +1,6 @@
-#include "miniflux_api/miniflux_api.hpp"
 #include <iostream>
+
+#include "miniflux_api/miniflux_api.hpp"
 
 auto main() -> int {
     try {
