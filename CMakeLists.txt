@@ -20,14 +20,22 @@ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall -Wextra -Wpedantic")
 set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -g -O0")
 set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -O3")
 
+# Find OpenSSL (required for HTTPS)
+find_package(OpenSSL REQUIRED)
+
+# nlohmann/json - can be found via find_package or header-only
+find_package(nlohmann_json 3.11.0 REQUIRED)
+
 # Library source files
 set(LIBRARY_SOURCES
     src/miniflux_api.cpp
+    src/miniflux_client.cpp
 )
 
 # Library header files
 set(LIBRARY_HEADERS
     include/miniflux_api/miniflux_api.hpp
+    include/miniflux_client.hpp
 )
 
 # Create the library
@@ -40,6 +48,14 @@ target_include_directories(${PROJECT_NAME}
         $<INSTALL_INTERFACE:include>
     PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+# Link libraries
+target_link_libraries(${PROJECT_NAME}
+    PUBLIC
+        nlohmann_json::nlohmann_json
+        OpenSSL::SSL
+        OpenSSL::Crypto
 )
 
 # Set library properties
