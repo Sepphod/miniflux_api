@@ -29,8 +29,12 @@ CheckOptions:
   - key: readability-identifier-naming.StructCase
     value: CamelCase
   - key: readability-identifier-naming.FunctionCase
-    value: camelBack
+    value: snake_case
   - key: readability-identifier-naming.VariableCase
+    value: snake_case
+  - key: readability-identifier-naming.MemberCase
+    value: snake_case
+  - key: readability-identifier-naming.ProtectedMemberCase
     value: snake_case
   - key: readability-identifier-naming.PrivateMemberSuffix
     value: '_'
@@ -39,17 +43,15 @@ CheckOptions:
   - key: readability-identifier-naming.MacroDefinitionCase
     value: UPPER_CASE
   - key: readability-identifier-naming.EnumConstantCase
-    value: CamelCase
+    value: snake_case
   - key: readability-identifier-naming.ConstantCase
-    value: camelBack
+    value: snake_case
   - key: readability-identifier-naming.StaticConstantCase
-    value: camelBack
-  - key: readability-identifier-naming.MemberCase
     value: snake_case
   - key: readability-identifier-naming.ParameterCase
     value: snake_case
   - key: readability-identifier-naming.GlobalConstantCase
-    value: camelBack
+    value: snake_case
   - key: modernize-loop-convert.MaxCopySize
     value: '16'
   - key: modernize-loop-convert.MinConfidence

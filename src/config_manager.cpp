@@ -11,6 +11,10 @@ bool ConfigManager::load(const std::filesystem::path& config_path) {
     // 2. Load from file if exists
     if (std::filesystem::exists(config_path)) {
         loadFromFile(config_path);
+    } else {
+        LOG_INFO << "Config file " << config_path << " does not exist. Using environment variables "
+                 << "and defaults.";
+        return false;
     }
 
     // 4. Validate
