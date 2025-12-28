@@ -1,0 +1,10 @@
+{
+  "server": {
+    "url": "https://feed.sepphod.de",
+    "api_key": "WFSe8je5c25v47zcVhwTfjPLCPLEN1-Vr3gdEYyVX_w="
+  },
+  "preferences": {
+    "refresh_interval": 300,
+    "max_concurrent_requests": 5
+  }
+}

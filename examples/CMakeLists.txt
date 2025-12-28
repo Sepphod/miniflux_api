@@ -1,7 +1,20 @@
 # Example programs
 
-add_executable(basic_example basic_example.cpp)
-target_link_libraries(basic_example PRIVATE miniflux_api)
+# Find FTXUI
+find_package(ftxui REQUIRED)
+
+# Include directories
+include_directories(${CMAKE_SOURCE_DIR}/examples/include)
+
+add_executable(basic_example basic_example.cpp ui_manager.cpp)
+
+target_link_libraries(basic_example
+    PRIVATE 
+        miniflux_api
+        ftxui::screen
+        ftxui::dom
+        ftxui::component
+)
 
 # Copy executable to build root for easier running
 set_target_properties(basic_example PROPERTIES

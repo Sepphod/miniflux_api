@@ -1,6 +1,11 @@
 cmake_minimum_required(VERSION 3.25)
 project(miniflux_api VERSION 0.1.0 LANGUAGES CXX)
 
+# Use Boost's native config files instead of FindBoost module
+if(POLICY CMP0167)
+    cmake_policy(SET CMP0167 NEW)
+endif()
+
 # Set C++23 standard
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -20,18 +25,44 @@ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall -Wextra -Wpedantic")
 set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -g -O0")
 set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -O3")
 
+# Find OpenSSL (required for HTTPS)
+find_package(OpenSSL REQUIRED)
+
+# Find Boost (Beast and Asio are header-only, but Log needs linking)
+find_package(Boost 1.74 REQUIRED COMPONENTS log log_setup)
+
+# nlohmann/json - can be found via find_package or header-only
+find_package(nlohmann_json 3.11.0 REQUIRED)
+
+
 # Library source files
 set(LIBRARY_SOURCES
-    src/miniflux_api.cpp
+#    src/miniflux_api.cpp
+    src/miniflux_client.cpp
+    src/config_manager.cpp
 )
 
 # Library header files
 set(LIBRARY_HEADERS
-    include/miniflux_api/miniflux_api.hpp
+#    include/miniflux_api/miniflux_api.hpp
+    include/config_manager.hpp
+    include/miniflux_client.hpp
+    include/logger.hpp
 )
 
 # Create the library
 add_library(${PROJECT_NAME} STATIC ${LIBRARY_SOURCES} ${LIBRARY_HEADERS})
+
+# Link libraries
+target_link_libraries(${PROJECT_NAME} 
+    PUBLIC 
+        OpenSSL::SSL 
+        OpenSSL::Crypto
+        Boost::boost
+        Boost::log
+        Boost::log_setup
+        nlohmann_json::nlohmann_json
+)
 
 # Set include directories
 target_include_directories(${PROJECT_NAME}
@@ -49,6 +80,12 @@ set_target_properties(${PROJECT_NAME} PROPERTIES
     PUBLIC_HEADER "${LIBRARY_HEADERS}"
 )
 
+# Copy example config to build directory
+configure_file(
+    ${CMAKE_SOURCE_DIR}/config/config.json
+    ${CMAKE_BINARY_DIR}/config.json
+    COPYONLY
+)
 # Optional: Build examples
 option(BUILD_EXAMPLES "Build example programs" ON)
 if(BUILD_EXAMPLES)
@@ -75,3 +112,4 @@ install(TARGETS ${PROJECT_NAME}
     LIBRARY DESTINATION lib
     PUBLIC_HEADER DESTINATION include/miniflux_api
 )
+

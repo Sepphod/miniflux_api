@@ -1,0 +1,192 @@
+#ifndef MINIFLUX_CLIENT_HPP
+#define MINIFLUX_CLIENT_HPP
+
+#include <cstdint>
+#include <expected>
+#include <map>
+#include <memory>
+#include <nlohmann/json.hpp>
+#include <optional>
+#include <string>
+#include <vector>
+
+// Boost.Beast and Boost.Asio for HTTP/HTTPS
+#include <boost/asio/connect.hpp>
+#include <boost/asio/ip/tcp.hpp>
+#include <boost/asio/ssl/error.hpp>
+#include <boost/asio/ssl/stream.hpp>
+#include <boost/beast/core.hpp>
+#include <boost/beast/http.hpp>
+#include <boost/beast/ssl.hpp>
+#include <boost/beast/version.hpp>
+
+namespace miniflux {
+// Error handling
+enum class ErrorCode : std::int8_t {
+    NetworkError,
+    AuthenticationError,
+    ServerError,
+    ParseError,
+    NotFound,
+    Unknown
+};
+
+struct Error {
+    ErrorCode code;
+    std::string message;
+    std::int32_t http_status;
+};
+
+// Domain models
+struct Category {
+    std::int32_t id;
+    std::int32_t user_id;
+    std::string title;
+    bool hide_globally;
+    std::int32_t feed_count;
+    std::int32_t total_unread;
+};
+
+struct FeedIcon {
+    int32_t feed_id;
+    std::int32_t icon_id;
+};
+
+struct Feed {
+    std::int32_t id;
+    std::int32_t user_id;
+    std::string title;
+    std::string site_url;
+    std::string feed_url;
+    std::string checked_at;
+    std::int32_t parsing_error_count;
+    bool disabled;
+    Category category;
+    std::optional<FeedIcon> icon;
+};
+
+struct FeedCounters {
+    std::map<std::int32_t, int> reads;
+    std::map<std::int32_t, int> unreads;
+};
+
+// Nach der Feed-Struktur hinzufügen:
+
+struct Entry {
+    std::int32_t id;
+    std::int32_t user_id;
+    std::int32_t feed_id;
+    std::string title;
+    std::string url;
+    std::string author;
+    std::string content;
+    std::string published_at;
+    std::string created_at;
+    std::string status; // "read", "unread", "removed"
+    bool starred;
+    std::int32_t reading_time;
+    Feed feed; // Contains feed info
+};
+
+struct EntriesResponse {
+    std::int32_t total;
+    std::vector<Entry> entries;
+};
+
+// Result types using C++23 std::expected
+template <typename T> using Result = std::expected<T, Error>;
+
+class MinifluxClient {
+public:
+    // Type aliases for cleaner method signatures
+    using HttpRequest = boost::beast::http::request<boost::beast::http::string_body>;
+    using HttpResponse = boost::beast::http::response<boost::beast::http::string_body>;
+    using HttpVerb = boost::beast::http::verb;
+    using TcpResults = boost::asio::ip::tcp::resolver::results_type;
+    using IoContext = boost::asio::io_context;
+    using SslContext = boost::asio::ssl::context;
+    using BoostErrorCode = boost::system::error_code;
+
+    explicit MinifluxClient(std::string server_url, std::string api_key);
+
+    ~MinifluxClient() = default;
+
+    // Disable copy, enable move
+    MinifluxClient(const MinifluxClient&) = delete;
+    MinifluxClient& operator=(const MinifluxClient&) = delete;
+    MinifluxClient(MinifluxClient&&) noexcept = default;
+    MinifluxClient& operator=(MinifluxClient&&) noexcept = default;
+
+    // API Methods
+    Result<std::vector<Category>> getCategories(bool include_counts = true);
+
+    Result<std::vector<Feed>> getFeeds();
+
+    Result<std::vector<Feed>> getCategoryFeeds(std::int32_t category_id);
+
+    Result<FeedCounters> getFeedCounters();
+
+    // Health check
+    Result<bool> healthCheck();
+
+    // Get current user info
+    Result<nlohmann::json> getCurrentUser();
+
+    // SSL configuration
+    void disableSSLVerification();
+
+    // Entry methods
+    Result<EntriesResponse> getFeedEntries(std::int32_t feed_id,
+                                           const std::string& status = "unread",
+                                           std::int32_t limit = 100,
+                                           const std::string& order = "published_at",
+                                           const std::string& direction = "desc");
+
+    Result<Entry> getEntry(std::int32_t entry_id);
+    Result<void> updateEntries(const std::vector<std::int32_t>& entry_ids,
+                               const std::string& status);
+    Result<void> toggleEntryBookmark(std::int32_t entry_id);
+
+private:
+    std::string server_url_;
+    std::string api_key_;
+    std::string host_;
+    std::string port_;
+    bool is_https_{false};
+    bool verify_ssl_{true};
+
+    // Boost.Asio context
+    std::unique_ptr<IoContext> ioc_;
+    std::unique_ptr<SslContext> ssl_ctx_;
+
+    // Helper methods
+    Result<nlohmann::json> makeRequest(const std::string& method, const std::string& path,
+                                       const std::string& body = "");
+
+    void setupClient() noexcept(false);
+    void parseUrl(const std::string& url) noexcept(false);
+
+    // Request execution helpers
+    HttpRequest buildHttpRequest(HttpVerb method, const std::string& path, const std::string& body);
+
+    Result<HttpResponse> executeHttpsRequest(const HttpRequest& req, const TcpResults& results);
+
+    Result<HttpResponse> executeHttpRequest(const HttpRequest& req, const TcpResults& results);
+
+    std::optional<Error> validateHttpStatus(std::int32_t status, const std::string& path,
+                                            const HttpResponse& res) noexcept;
+
+    [[nodiscard]] static Result<nlohmann::json> parseJsonResponse(const HttpResponse& res);
+
+    [[nodiscard]] std::string generateTroubleshootingMessage(const BoostErrorCode& ec) const;
+
+    // JSON parsing helpers
+    static Category parseCategory(const nlohmann::json& j);
+    static Feed parseFeed(const nlohmann::json& j);
+    static Error createError(ErrorCode code, const std::string& message, std::int32_t status = 0);
+    static Entry parseEntry(const nlohmann::json& j);
+};
+
+} // namespace miniflux
+
+#endif // MINIFLUX_CLIENT_HPP

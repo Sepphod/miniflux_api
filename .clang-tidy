@@ -2,6 +2,7 @@
 # clang-tidy configuration for C++23
 Checks: >
   *,
+  cert-*,
   -fuchsia-*,
   -google-*,
   -zircon-*,
@@ -30,7 +31,7 @@ CheckOptions:
   - key: readability-identifier-naming.FunctionCase
     value: camelBack
   - key: readability-identifier-naming.VariableCase
-    value: camelBack
+    value: snake_case
   - key: readability-identifier-naming.PrivateMemberSuffix
     value: '_'
   - key: readability-identifier-naming.ProtectedMemberSuffix
@@ -44,9 +45,9 @@ CheckOptions:
   - key: readability-identifier-naming.StaticConstantCase
     value: camelBack
   - key: readability-identifier-naming.MemberCase
-    value: camelBack
+    value: snake_case
   - key: readability-identifier-naming.ParameterCase
-    value: camelBack
+    value: snake_case
   - key: readability-identifier-naming.GlobalConstantCase
     value: camelBack
   - key: modernize-loop-convert.MaxCopySize

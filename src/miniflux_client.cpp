@@ -1,0 +1,912 @@
+#include "miniflux_client.hpp"
+
+#include <format>
+#include <regex>
+#include <tuple>
+
+#include "logger.hpp"
+
+namespace beast = boost::beast;
+namespace http = beast::http;
+namespace net = boost::asio;
+namespace ssl = net::ssl;
+using tcp = net::ip::tcp;
+
+namespace {
+
+// HTTP status code constants
+constexpr std::int32_t kHttpOk = 200;
+constexpr std::int32_t kHttpNoContent = 204;
+constexpr std::int32_t kHttpBadRequest = 400;
+constexpr std::int32_t kHttpUnauthorized = 401;
+constexpr std::int32_t kHttpNotFound = 404;
+constexpr std::int32_t kHttpInternalServerError = 500;
+
+/**
+ * @brief Converts HTTP method string to Beast's http::verb enum
+ * @param method HTTP method name (GET, POST, PUT, DELETE)
+ * @return Optional http::verb, nullopt if method is unsupported
+ */
+std::optional<http::verb> parseHttpMethod(const std::string& method) noexcept {
+    if (method == "GET") {
+        return http::verb::get;
+    }
+    if (method == "POST") {
+        return http::verb::post;
+    }
+    if (method == "PUT") {
+        return http::verb::put;
+    }
+    if (method == "DELETE") {
+        return http::verb::delete_;
+    }
+    return std::nullopt;
+}
+
+} // anonymous namespace
+
+namespace miniflux {
+
+/**
+ * @brief Constructs MinifluxClient and initializes connection to Miniflux server
+ * @param server_url Full URL to Miniflux server (e.g., https://miniflux.example.com)
+ * @param api_key Miniflux API authentication token
+ * @throws std::runtime_error if URL parsing or SSL setup fails
+ */
+MinifluxClient::MinifluxClient(std::string server_url, std::string api_key)
+    : server_url_(std::move(server_url)), api_key_(std::move(api_key)) {
+    LOG_DEBUG << "Initializing MinifluxClient with Boost.Beast";
+    LOG_DEBUG << "Server URL: " << server_url_;
+    LOG_DEBUG << "OpenSSL version: " << OPENSSL_VERSION_TEXT;
+
+    try {
+        setupClient();
+    } catch (const std::runtime_error& e) {
+        LOG_ERROR << "Failed to initialize MinifluxClient: " << e.what();
+        throw; // Re-throw to prevent construction of invalid object
+    } catch (const std::exception& e) {
+        LOG_ERROR << "Unexpected error during MinifluxClient initialization: " << e.what();
+        throw std::runtime_error(std::format("Failed to initialize MinifluxClient: {}", e.what()));
+    }
+}
+
+/**
+ * @brief Disables SSL certificate verification (use only for testing)
+ * @warning This makes connections insecure - only use with self-signed certificates in dev/test
+ * environments
+ */
+void MinifluxClient::disableSSLVerification() {
+    verify_ssl_ = false;
+    LOG_WARNING << "SSL verification disabled - use only for testing!";
+
+    // Recreate SSL context without verification
+    if (is_https_ && ssl_ctx_) {
+        ssl_ctx_->set_verify_mode(ssl::verify_none);
+    }
+}
+
+/**
+ * @brief Parses server URL into host, port, and scheme components
+ * @param url Full URL string to parse
+ * @throws std::runtime_error if URL format is invalid
+ */
+void MinifluxClient::parseUrl(const std::string& url) noexcept(false) {
+    // Remove trailing slash
+    std::string clean_url = url;
+    if (clean_url.ends_with('/')) {
+        clean_url.pop_back();
+    }
+
+    // Parse URL using regex
+    std::regex url_regex(R"(^(https?)://([^:/]+)(?::(\d+))?(.*)$)");
+    std::smatch match;
+
+    if (std::regex_match(clean_url, match, url_regex)) {
+        std::string scheme = match[1].str();
+        host_ = match[2].str();
+        std::string port_str = match[3].str();
+
+        is_https_ = (scheme == "https");
+
+        if (port_str.empty()) {
+            port_ = is_https_ ? "443" : "80";
+        } else {
+            port_ = port_str;
+        }
+
+        LOG_DEBUG << "Parsed URL:";
+        LOG_DEBUG << "  Scheme: " << scheme;
+        LOG_DEBUG << "  Host: " << host_;
+        LOG_DEBUG << "  Port: " << port_;
+        LOG_DEBUG << "  HTTPS: " << (is_https_ ? "yes" : "no");
+    } else {
+        throw std::runtime_error("Invalid URL format: " + url);
+    }
+}
+
+/**
+ * @brief Initializes I/O context and SSL context for HTTP/HTTPS connections
+ * @throws std::runtime_error if URL parsing, I/O context creation, or SSL setup fails
+ */
+void MinifluxClient::setupClient() noexcept(false) {
+    // Parse the URL
+    try {
+        parseUrl(server_url_);
+    } catch (const std::regex_error& e) {
+        std::string error_msg =
+            std::format("Regex error while parsing URL '{}': {}", server_url_, e.what());
+        LOG_ERROR << error_msg;
+        throw std::runtime_error(error_msg);
+    } catch (const std::runtime_error& e) {
+        std::string error_msg =
+            std::format("Failed to parse server URL '{}': {}", server_url_, e.what());
+        LOG_ERROR << error_msg;
+        throw std::runtime_error(error_msg);
+    } catch (const std::exception& e) {
+        std::string error_msg =
+            std::format("Unexpected error parsing URL '{}': {}", server_url_, e.what());
+        LOG_ERROR << error_msg;
+        throw std::runtime_error(error_msg);
+    }
+
+    // Create io_context
+    try {
+        ioc_ = std::make_unique<net::io_context>();
+    } catch (const std::exception& e) {
+        std::string error_msg = std::format("Failed to create I/O context: {}", e.what());
+        LOG_ERROR << error_msg;
+        throw std::runtime_error(error_msg);
+    }
+
+    // Setup SSL context for HTTPS
+    if (is_https_) {
+        try {
+            ssl_ctx_ = std::make_unique<ssl::context>(ssl::context::tlsv12_client);
+
+            // Load default CA certificates
+            ssl_ctx_->set_default_verify_paths();
+
+            if (verify_ssl_) {
+                ssl_ctx_->set_verify_mode(ssl::verify_peer);
+            } else {
+                ssl_ctx_->set_verify_mode(ssl::verify_none);
+            }
+        } catch (const boost::system::system_error& e) {
+            std::string error_msg = std::format("Failed to setup SSL context: {} (error code: {})",
+                                                e.what(), e.code().value());
+            LOG_ERROR << error_msg;
+            throw std::runtime_error(error_msg);
+        } catch (const std::exception& e) {
+            std::string error_msg = std::format("Failed to setup SSL context: {}", e.what());
+            LOG_ERROR << error_msg;
+            throw std::runtime_error(error_msg);
+        }
+    }
+
+    LOG_DEBUG << "Boost.Beast client configured successfully";
+    LOG_DEBUG << "  Protocol: " << (is_https_ ? "HTTPS (SSL/TLS)" : "HTTP");
+    LOG_DEBUG << "  Host: " << host_;
+    LOG_DEBUG << "  Port: " << port_;
+}
+
+/**
+ * @brief Builds HTTP request with headers and body
+ * @param method HTTP verb (GET, POST, PUT, DELETE)
+ * @param path API endpoint path
+ * @param body Request body content
+ * @return Configured HTTP request object
+ */
+MinifluxClient::HttpRequest MinifluxClient::buildHttpRequest(HttpVerb method,
+                                                             const std::string& path,
+                                                             const std::string& body) {
+    HttpRequest req{method, path, 11};
+    req.set(http::field::host, host_);
+    req.set(http::field::user_agent, "miniflux-tui/1.0 (Boost.Beast)");
+    req.set("X-Auth-Token", api_key_);
+    req.set(http::field::content_type, "application/json");
+    req.set(http::field::accept, "application/json");
+
+    if (!body.empty()) {
+        req.body() = body;
+        req.prepare_payload();
+        LOG_DEBUG << "Request body: " << body;
+    }
+
+    LOG_DEBUG << "Request Headers:";
+    LOG_DEBUG << "  X-Auth-Token: " << api_key_.substr(0, 8) << "...";
+    LOG_DEBUG << "  Content-Type: application/json";
+    LOG_DEBUG << "  User-Agent: miniflux-tui/1.0 (Boost.Beast)";
+
+    return req;
+}
+
+/**
+ * @brief Executes HTTPS request with SSL/TLS
+ * @param req HTTP request to send
+ * @param results DNS resolution results for connection
+ * @return Result containing HTTP response or error
+ */
+Result<MinifluxClient::HttpResponse>
+MinifluxClient::executeHttpsRequest(const HttpRequest& req, const TcpResults& results) {
+    beast::ssl_stream<beast::tcp_stream> stream(*ioc_, *ssl_ctx_);
+
+    // Set SNI Hostname (required for many servers)
+    if (!SSL_set_tlsext_host_name(stream.native_handle(), host_.c_str())) {
+        beast::error_code ec{static_cast<int>(::ERR_get_error()), net::error::get_ssl_category()};
+        return std::unexpected(
+            createError(ErrorCode::NetworkError, std::format("SSL SNI error: {}", ec.message())));
+    }
+
+    // Connect with timeout
+    beast::get_lowest_layer(stream).expires_after(std::chrono::seconds(30));
+    beast::get_lowest_layer(stream).connect(results);
+
+    LOG_DEBUG << "TCP connection established";
+
+    // SSL handshake with timeout
+    beast::get_lowest_layer(stream).expires_after(std::chrono::seconds(30));
+    stream.handshake(ssl::stream_base::client);
+
+    LOG_DEBUG << "SSL handshake completed";
+
+    // Send request with timeout
+    beast::get_lowest_layer(stream).expires_after(std::chrono::seconds(30));
+    auto bytes_written = http::write(stream, req);
+    LOG_DEBUG << "Request sent";
+    LOG_DEBUG << "Bytes written: " << bytes_written;
+
+    // Receive response
+    beast::flat_buffer buffer;
+    HttpResponse res;
+    auto bytes_read = http::read(stream, buffer, res);
+    LOG_DEBUG << "Bytes read: " << bytes_read;
+
+    // Gracefully close the stream
+    beast::error_code ec;
+    [[maybe_unused]] auto shutdown_result = stream.shutdown(ec);
+    // SSL shutdown can fail with "short read" which is normal
+    if (ec && ec != net::ssl::error::stream_truncated) {
+        LOG_DEBUG << "SSL shutdown: " << ec.message();
+    }
+
+    return res;
+}
+
+/**
+ * @brief Executes plain HTTP request
+ * @param req HTTP request to send
+ * @param results DNS resolution results for connection
+ * @return Result containing HTTP response or error
+ */
+Result<MinifluxClient::HttpResponse> MinifluxClient::executeHttpRequest(const HttpRequest& req,
+                                                                        const TcpResults& results) {
+    beast::tcp_stream stream(*ioc_);
+
+    // Connect with timeout
+    stream.expires_after(std::chrono::seconds(30));
+    stream.connect(results);
+
+    LOG_DEBUG << "TCP connection established";
+
+    // Send request with timeout
+    stream.expires_after(std::chrono::seconds(30));
+    auto bytes_written = http::write(stream, req);
+    LOG_DEBUG << "Request sent";
+    LOG_DEBUG << "Bytes written: " << bytes_written;
+
+    // Receive response
+    beast::flat_buffer buffer;
+    HttpResponse res;
+    auto bytes_read = http::read(stream, buffer, res);
+    LOG_DEBUG << "Bytes read: " << bytes_read;
+
+    // Gracefully close the socket
+    beast::error_code ec;
+    std::ignore = stream.socket().shutdown(tcp::socket::shutdown_both, ec);
+    if (ec && ec != beast::errc::not_connected) {
+        LOG_DEBUG << "Socket shutdown: " << ec.message();
+    }
+
+    return res;
+}
+
+/**
+ * @brief Validates HTTP status code and returns error if invalid
+ * @param status HTTP status code
+ * @param path Request path for error messages
+ * @param res HTTP response for additional error context
+ * @return Optional error if status indicates failure, nullopt if success
+ */
+std::optional<Error> MinifluxClient::validateHttpStatus(std::int32_t status,
+                                                        const std::string& path,
+                                                        const HttpResponse& res) noexcept {
+    if (status == kHttpUnauthorized) {
+        LOG_ERROR << "Authentication failed (401)";
+        LOG_ERROR << "- Check if API key is correct";
+        LOG_ERROR << "- API key starts with: " << api_key_.substr(0, 8) << "...";
+        return createError(ErrorCode::AuthenticationError,
+                           "Authentication failed. Check your API key.", kHttpUnauthorized);
+    }
+
+    if (status == kHttpNotFound) {
+        LOG_ERROR << "Resource not found (404)";
+        LOG_ERROR << "- Path: " << path;
+        LOG_ERROR << "- Full URL: " << server_url_ << path;
+        return createError(ErrorCode::NotFound, std::format("Resource not found: {}", path),
+                           kHttpNotFound);
+    }
+
+    if (status >= kHttpBadRequest && status < kHttpInternalServerError) {
+        LOG_ERROR << "Client error (" << status << ")";
+        LOG_ERROR << "Response body: " << res.body();
+        return createError(ErrorCode::ServerError,
+                           std::format("Client error ({}): {}", status, res.body()), status);
+    }
+
+    if (status >= kHttpInternalServerError) {
+        LOG_ERROR << "Server error (" << status << ")";
+        return createError(ErrorCode::ServerError, std::format("Server error: {}", status), status);
+    }
+
+    return std::nullopt;
+}
+
+/**
+ * @brief Parses HTTP response body as JSON
+ * @param res HTTP response to parse
+ * @return Result containing parsed JSON or error
+ */
+Result<nlohmann::json> MinifluxClient::parseJsonResponse(const HttpResponse& res) {
+    auto status = res.result_int();
+
+    // Handle 204 No Content
+    if (status == kHttpNoContent) {
+        LOG_DEBUG << "No content response (204)";
+        return nlohmann::json::object();
+    }
+
+    LOG_DEBUG << "Parsing JSON response...";
+
+    try {
+        auto json = nlohmann::json::parse(res.body());
+        LOG_DEBUG << "JSON parsed successfully";
+        return json;
+    } catch (const nlohmann::json::exception& e) {
+        LOG_ERROR << "JSON parse error: " << e.what();
+        LOG_ERROR << "Response body: " << res.body().substr(0, 200);
+        return std::unexpected(
+            createError(ErrorCode::ParseError, std::format("JSON parse error: {}", e.what())));
+    }
+}
+
+/**
+ * @brief Generates troubleshooting message for common network errors
+ * @param ec Boost error code from network operation
+ * @return Formatted troubleshooting message string
+ */
+std::string MinifluxClient::generateTroubleshootingMessage(const BoostErrorCode& ec) const {
+    if (ec.category() == net::error::get_ssl_category()) {
+        return R"(
+SSL/TLS Connection Failed - Possible causes:
+  1. Server uses self-signed certificate
+  2. Certificate has expired
+  3. Hostname doesn't match certificate
+  4. Unsupported TLS version
+
+Solutions:
+  - For testing with self-signed cert, disable verification:
+    client.disableSSLVerification();
+
+  - Check certificate manually:
+    openssl s_client -connect <host>:<port> -showcerts
+)";
+    }
+
+    if (ec == net::error::host_not_found) {
+        return std::format(R"(
+Host Not Found:
+  - Verify the hostname is correct: {}
+  - Check DNS settings
+  - Try using IP address directly
+)",
+                           host_);
+    }
+
+    if (ec == net::error::connection_refused) {
+        return std::format(R"(
+Connection Refused:
+  - Server may not be running
+  - Check if port {} is correct
+  - Firewall may be blocking connection
+)",
+                           port_);
+    }
+
+    if (ec == net::error::timed_out) {
+        return R"(
+Connection Timeout:
+  - Server is not responding
+  - Network is slow or unstable
+  - Firewall is blocking connection
+)";
+    }
+
+    return "";
+}
+
+/**
+ * @brief Sends HTTP request to Miniflux API and returns JSON response
+ * @param method HTTP method (GET, POST, PUT, DELETE)
+ * @param path API endpoint path (e.g., /v1/feeds)
+ * @param body Request body for POST/PUT requests (empty for GET/DELETE)
+ * @return Result containing JSON response or error details
+ */
+Result<nlohmann::json> MinifluxClient::makeRequest(const std::string& method,
+                                                   const std::string& path,
+                                                   const std::string& body) {
+    LOG_DEBUG << "===== NEW REQUEST =====";
+    LOG_DEBUG << "Method: " << method;
+    LOG_DEBUG << "Path: " << path;
+    LOG_DEBUG << "Full URL: " << server_url_ << path;
+
+    try {
+        // Resolve DNS
+        tcp::resolver resolver(*ioc_);
+        auto const results = resolver.resolve(host_, port_);
+
+        LOG_DEBUG << "DNS resolved successfully";
+
+        // Parse HTTP method
+        auto http_method_opt = parseHttpMethod(method);
+        if (!http_method_opt.has_value()) {
+            return std::unexpected(createError(ErrorCode::Unknown,
+                                               std::format("Unsupported HTTP method: {}", method)));
+        }
+
+        // Build HTTP request
+        auto req = buildHttpRequest(http_method_opt.value(), path, body);
+
+        // Execute request (HTTPS or HTTP)
+        auto res_result =
+            is_https_ ? executeHttpsRequest(req, results) : executeHttpRequest(req, results);
+
+        if (!res_result) {
+            return std::unexpected(res_result.error());
+        }
+
+        auto& res = res_result.value();
+
+        // Debug output
+        LOG_DEBUG << "===== RESPONSE RECEIVED =====";
+        LOG_DEBUG << "Status Code: " << res.result_int();
+        LOG_DEBUG << "Status Reason: " << res.reason();
+        LOG_DEBUG << "Body Length: " << res.body().length() << " bytes";
+
+        LOG_TRACE << "Response Headers:";
+        for (const auto& field : res) {
+            LOG_TRACE << "  " << field.name_string() << ": " << field.value();
+        }
+
+        if (res.body().length() < 500) {
+            LOG_TRACE << "Response Body: " << res.body();
+        } else {
+            LOG_TRACE << "Response Body (first 500 chars): " << res.body().substr(0, 500) << "...";
+        }
+
+        // Validate HTTP status
+        auto error_opt = validateHttpStatus(static_cast<int>(res.result_int()), path, res);
+        if (error_opt) {
+            return std::unexpected(*error_opt);
+        }
+
+        // Parse JSON response
+        return parseJsonResponse(res);
+
+    } catch (const boost::system::system_error& e) {
+        LOG_ERROR << "===== REQUEST FAILED =====";
+        LOG_ERROR << "Boost.Beast error: " << e.what();
+        LOG_ERROR << "Error code: " << e.code().value();
+        LOG_ERROR << "Category: " << e.code().category().name();
+
+        std::string troubleshooting = generateTroubleshootingMessage(e.code());
+        if (!troubleshooting.empty()) {
+            LOG_ERROR << troubleshooting;
+        }
+
+        return std::unexpected(
+            createError(ErrorCode::NetworkError, std::format("Connection error: {}", e.what())));
+    } catch (const std::exception& e) {
+        LOG_ERROR << "Exception during request: " << e.what();
+        return std::unexpected(
+            createError(ErrorCode::NetworkError, std::format("Network exception: {}", e.what())));
+    }
+}
+
+/**
+ * @brief Creates Error object with code, message, and optional HTTP status
+ * @param code Error category code
+ * @param message Descriptive error message
+ * @param status HTTP status code (default: 0)
+ * @return Constructed Error object
+ */
+Error MinifluxClient::createError(ErrorCode code, const std::string& message, std::int32_t status) {
+    return Error{.code = code, .message = message, .http_status = status};
+}
+
+/**
+ * @brief Checks if Miniflux server is reachable and healthy
+ * @return Result containing true if server returns 200 OK, error otherwise
+ */
+Result<bool> MinifluxClient::healthCheck() {
+    LOG_DEBUG << "Performing health check...";
+
+    try {
+        // Resolve server hostname to IP address
+        tcp::resolver resolver(*ioc_);
+        auto const results = resolver.resolve(host_, port_);
+
+        // Build minimal GET request to /healthcheck endpoint (no authentication required)
+        http::request<http::empty_body> req{http::verb::get, "/healthcheck", 11};
+        req.set(http::field::host, host_);
+        req.set(http::field::user_agent, "miniflux-tui/1.0 (Boost.Beast)");
+
+        // Prepare buffer and response object
+        beast::flat_buffer buffer;
+        HttpResponse res;
+
+        if (is_https_) {
+            // HTTPS path: create SSL stream and perform full TLS handshake
+            beast::ssl_stream<beast::tcp_stream> stream(*ioc_, *ssl_ctx_);
+
+            // Set SNI hostname for proper certificate verification
+            if (!SSL_set_tlsext_host_name(stream.native_handle(), host_.c_str())) {
+                return std::unexpected(createError(ErrorCode::NetworkError, "SSL SNI error"));
+            }
+
+            // Connect with 10-second timeout
+            beast::get_lowest_layer(stream).expires_after(std::chrono::seconds(10));
+            beast::get_lowest_layer(stream).connect(results);
+
+            // Perform SSL/TLS handshake with 10-second timeout
+            beast::get_lowest_layer(stream).expires_after(std::chrono::seconds(10));
+            stream.handshake(ssl::stream_base::client);
+
+            // Send request and receive response with 10-second timeout
+            beast::get_lowest_layer(stream).expires_after(std::chrono::seconds(10));
+            auto bytes_written = http::write(stream, req);
+            LOG_DEBUG << "Healthcheck bytes written: " << bytes_written;
+            auto bytes_read = http::read(stream, buffer, res);
+            LOG_DEBUG << "Healthcheck bytes read: " << bytes_read;
+
+            // Clean shutdown (errors ignored - response already received)
+            beast::error_code ec;
+            std::ignore = stream.shutdown(ec);
+        } else {
+            // Plain HTTP path: simpler connection without SSL overhead
+            beast::tcp_stream stream(*ioc_);
+
+            // Connect with 10-second timeout
+            stream.expires_after(std::chrono::seconds(10));
+            stream.connect(results);
+
+            // Send request and receive response with 10-second timeout
+            stream.expires_after(std::chrono::seconds(10));
+            auto bytes_written = http::write(stream, req);
+            LOG_DEBUG << "Healthcheck bytes written: " << bytes_written;
+            auto bytes_read = http::read(stream, buffer, res);
+            LOG_DEBUG << "Healthcheck bytes read: " << bytes_read;
+
+            // Clean shutdown (errors ignored)
+            beast::error_code ec;
+            std::ignore = stream.socket().shutdown(tcp::socket::shutdown_both, ec);
+        }
+
+        // Health check succeeds only with HTTP 200 OK
+        if (res.result_int() == kHttpOk) {
+            LOG_DEBUG << "Health check response: " << res.body();
+            return true;
+        }
+
+        // Any non-200 status indicates unhealthy server
+        return std::unexpected(
+            createError(ErrorCode::ServerError,
+                        std::format("Health check returned status {}", res.result_int()),
+                        static_cast<int>(res.result_int())));
+
+    } catch (const std::exception& e) {
+        // Network errors, timeouts, or connection failures
+        return std::unexpected(
+            createError(ErrorCode::NetworkError, std::format("Health check failed: {}", e.what())));
+    }
+}
+
+/**
+ * @brief Retrieves current authenticated user information
+ * @return Result containing user JSON data or error
+ */
+Result<nlohmann::json> MinifluxClient::getCurrentUser() {
+    return makeRequest("GET", "/v1/me");
+}
+
+/**
+ * @brief Parses JSON object into Category struct
+ * @param j JSON object containing category data
+ * @return Populated Category struct
+ */
+Category MinifluxClient::parseCategory(const nlohmann::json& j) {
+    Category cat;
+    cat.id = j.value("id", 0);
+    cat.user_id = j.value("user_id", 0);
+    cat.title = j.value("title", "");
+    cat.hide_globally = j.value("hide_globally", false);
+    cat.feed_count = j.value("feed_count", 0);
+    cat.total_unread = j.value("total_unread", 0);
+    return cat;
+}
+
+/**
+ * @brief Parses JSON object into Feed struct with nested category and icon
+ * @param j JSON object containing feed data
+ * @return Populated Feed struct
+ */
+Feed MinifluxClient::parseFeed(const nlohmann::json& j) {
+    Feed feed;
+    feed.id = j.value("id", 0);
+    feed.user_id = j.value("user_id", 0);
+    feed.title = j.value("title", "");
+    feed.site_url = j.value("site_url", "");
+    feed.feed_url = j.value("feed_url", "");
+    feed.checked_at = j.value("checked_at", "");
+    feed.parsing_error_count = j.value("parsing_error_count", 0);
+    feed.disabled = j.value("disabled", false);
+
+    // Parse category
+    if (j.contains("category") && j["category"].is_object()) {
+        feed.category = parseCategory(j["category"]);
+    }
+
+    // Parse icon
+    if (j.contains("icon") && j["icon"].is_object() && !j["icon"].is_null()) {
+        FeedIcon icon{.feed_id = j["icon"].value("feed_id", 0),
+                      .icon_id = j["icon"].value("icon_id", 0)};
+        feed.icon = icon;
+    }
+
+    return feed;
+}
+
+/**
+ * @brief Fetches all feed categories from server
+ * @param include_counts If true, includes feed counts and unread counts for each category
+ * @return Result containing vector of categories or error
+ */
+Result<std::vector<Category>> MinifluxClient::getCategories(bool include_counts) {
+    std::string path = "/v1/categories";
+    if (include_counts) {
+        path += "?counts=true";
+    }
+
+    auto result = makeRequest("GET", path);
+    if (!result) {
+        return std::unexpected(result.error());
+    }
+
+    try {
+        std::vector<Category> categories;
+        for (const auto& item : result.value()) {
+            categories.push_back(parseCategory(item));
+        }
+        return categories;
+    } catch (const std::exception& e) {
+        return std::unexpected(createError(
+            ErrorCode::ParseError, std::format("Failed to parse categories: {}", e.what())));
+    }
+}
+
+/**
+ * @brief Fetches all feeds subscribed by the user
+ * @return Result containing vector of feeds or error
+ */
+Result<std::vector<Feed>> MinifluxClient::getFeeds() {
+    auto result = makeRequest("GET", "/v1/feeds");
+    if (!result) {
+        return std::unexpected(result.error());
+    }
+
+    try {
+        std::vector<Feed> feeds;
+        for (const auto& item : result.value()) {
+            feeds.push_back(parseFeed(item));
+        }
+        return feeds;
+    } catch (const std::exception& e) {
+        return std::unexpected(
+            createError(ErrorCode::ParseError, std::format("Failed to parse feeds: {}", e.what())));
+    }
+}
+
+/**
+ * @brief Fetches all feeds belonging to a specific category
+ * @param category_id ID of the category to query
+ * @return Result containing vector of feeds or error
+ */
+Result<std::vector<Feed>> MinifluxClient::getCategoryFeeds(std::int32_t category_id) {
+    auto path = std::format("/v1/categories/{}/feeds", category_id);
+    auto result = makeRequest("GET", path);
+    if (!result) {
+        return std::unexpected(result.error());
+    }
+
+    try {
+        std::vector<Feed> feeds;
+        for (const auto& item : result.value()) {
+            feeds.push_back(parseFeed(item));
+        }
+        return feeds;
+    } catch (const std::exception& e) {
+        return std::unexpected(
+            createError(ErrorCode::ParseError, std::format("Failed to parse feeds: {}", e.what())));
+    }
+}
+
+/**
+ * @brief Fetches read/unread entry counts for all feeds
+ * @return Result containing FeedCounters with read and unread counts mapped by feed ID, or error
+ */
+Result<FeedCounters> MinifluxClient::getFeedCounters() {
+    auto result = makeRequest("GET", "/v1/feeds/counters");
+    if (!result) {
+        return std::unexpected(result.error());
+    }
+
+    try {
+        FeedCounters counters;
+
+        // Parse reads
+        if (result->contains("reads")) {
+            for (const auto& [key, value] : result.value()["reads"].items()) {
+                counters.reads[std::stoi(key)] = value.get<std::int32_t>();
+            }
+        }
+
+        // Parse unreads
+        if (result->contains("unreads")) {
+            for (const auto& [key, value] : result.value()["unreads"].items()) {
+                counters.unreads[std::stoi(key)] = value.get<std::int32_t>();
+            }
+        }
+
+        return counters;
+    } catch (const std::exception& e) {
+        return std::unexpected(createError(ErrorCode::ParseError,
+                                           std::format("Failed to parse counters: {}", e.what())));
+    }
+}
+
+/**
+ * @brief Parses JSON object into Entry struct with nested feed information
+ * @param j JSON object containing entry data
+ * @return Populated Entry struct
+ */
+Entry MinifluxClient::parseEntry(const nlohmann::json& j) {
+    Entry entry;
+    entry.id = j.value("id", 0);
+    entry.user_id = j.value("user_id", 0);
+    entry.feed_id = j.value("feed_id", 0);
+    entry.title = j.value("title", "");
+    entry.url = j.value("url", "");
+    entry.author = j.value("author", "");
+    entry.content = j.value("content", "");
+    entry.published_at = j.value("published_at", "");
+    entry.created_at = j.value("created_at", "");
+    entry.status = j.value("status", "unread");
+    entry.starred = j.value("starred", false);
+    entry.reading_time = j.value("reading_time", 0);
+
+    // Parse feed info
+    if (j.contains("feed") && j["feed"].is_object()) {
+        entry.feed = parseFeed(j["feed"]);
+    }
+
+    return entry;
+}
+
+/**
+ * @brief Fetches entries from a specific feed with filtering and sorting
+ * @param feed_id ID of the feed to query
+ * @param status Entry status filter (e.g., "unread", "read", "removed")
+ * @param limit Maximum number of entries to return
+ * @param order Sort field (e.g., "published_at", "created_at")
+ * @param direction Sort direction ("asc" or "desc")
+ * @return Result containing EntriesResponse with total count and entry list, or error
+ */
+Result<EntriesResponse> MinifluxClient::getFeedEntries(std::int32_t feed_id,
+                                                       const std::string& status, int limit,
+                                                       const std::string& order,
+                                                       const std::string& direction) {
+    auto path = std::format("/v1/feeds/{}/entries?status={}&limit={}&order={}&direction={}",
+                            feed_id, status, limit, order, direction);
+
+    auto result = makeRequest("GET", path);
+    if (!result) {
+        return std::unexpected(result.error());
+    }
+
+    try {
+        EntriesResponse response;
+        auto& json = result.value();
+
+        response.total = json.value("total", 0);
+
+        if (json.contains("entries") && json["entries"].is_array()) {
+            for (const auto& item : json["entries"]) {
+                response.entries.push_back(parseEntry(item));
+            }
+        }
+
+        LOG_DEBUG << "Parsed " << response.entries.size() << " entries (total: " << response.total
+                  << ")";
+
+        return response;
+    } catch (const std::exception& e) {
+        return std::unexpected(createError(ErrorCode::ParseError,
+                                           std::format("Failed to parse entries: {}", e.what())));
+    }
+}
+
+/**
+ * @brief Fetches a single entry by its ID
+ * @param entry_id ID of the entry to retrieve
+ * @return Result containing Entry object or error
+ */
+Result<Entry> MinifluxClient::getEntry(std::int32_t entry_id) {
+    auto path = std::format("/v1/entries/{}", entry_id);
+    auto result = makeRequest("GET", path);
+    if (!result) {
+        return std::unexpected(result.error());
+    }
+
+    try {
+        return parseEntry(result.value());
+    } catch (const std::exception& e) {
+        return std::unexpected(
+            createError(ErrorCode::ParseError, std::format("Failed to parse entry: {}", e.what())));
+    }
+}
+
+/**
+ * @brief Updates status for multiple entries in a single request
+ * @param entry_ids Vector of entry IDs to update
+ * @param status New status to set (e.g., "read", "unread", "removed")
+ * @return Result containing void on success or error
+ */
+Result<void> MinifluxClient::updateEntries(const std::vector<std::int32_t>& entry_ids,
+                                           const std::string& status) {
+    nlohmann::json body;
+    body["entry_ids"] = entry_ids;
+    body["status"] = status;
+
+    auto result = makeRequest("PUT", "/v1/entries", body.dump());
+    if (!result) {
+        return std::unexpected(result.error());
+    }
+
+    return {};
+}
+
+/**
+ * @brief Toggles bookmark/star status for an entry
+ * @param entry_id ID of the entry to toggle
+ * @return Result containing void on success or error
+ */
+Result<void> MinifluxClient::toggleEntryBookmark(std::int32_t entry_id) {
+    auto path = std::format("/v1/entries/{}/bookmark", entry_id);
+    auto result = makeRequest("PUT", path);
+    if (!result) {
+        return std::unexpected(result.error());
+    }
+
+    return {};
+}
+
+} // namespace miniflux
