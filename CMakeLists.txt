@@ -34,17 +34,14 @@ find_package(Boost 1.74 REQUIRED COMPONENTS log log_setup)
 # nlohmann/json - can be found via find_package or header-only
 find_package(nlohmann_json 3.11.0 REQUIRED)
 
-
 # Library source files
 set(LIBRARY_SOURCES
-#    src/miniflux_api.cpp
     src/miniflux_client.cpp
     src/config_manager.cpp
 )
 
 # Library header files
 set(LIBRARY_HEADERS
-#    include/miniflux_api/miniflux_api.hpp
     include/config_manager.hpp
     include/miniflux_client.hpp
     include/logger.hpp
