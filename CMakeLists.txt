@@ -26,6 +26,15 @@ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall -Wextra -Wpedantic")
 set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -g -O0")
 set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -O3")
 
+# Code coverage option
+option(ENABLE_COVERAGE "Enable code coverage" OFF)
+if(ENABLE_COVERAGE)
+    message(STATUS "Code coverage enabled")
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} --coverage -fprofile-instr-generate -fcoverage-mapping")
+    set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} --coverage")
+    set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} --coverage")
+endif()
+
 # Find OpenSSL (required for HTTPS)
 find_package(OpenSSL REQUIRED)
 
@@ -95,6 +104,50 @@ option(BUILD_TESTS "Build unit tests" ON)
 if(BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
+endif()
+
+# Coverage target
+if(ENABLE_COVERAGE AND BUILD_TESTS)
+    # Find gcovr
+    find_program(GCOVR_PATH gcovr)
+    if(NOT GCOVR_PATH)
+        message(WARNING "gcovr not found! Coverage report generation will not be available.")
+    else()
+        message(STATUS "Found gcovr: ${GCOVR_PATH}")
+        
+        # Add custom target for coverage
+        add_custom_target(coverage
+            COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/coverage
+            COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure
+            COMMAND ${GCOVR_PATH}
+                --root ${CMAKE_SOURCE_DIR}
+                --filter ${CMAKE_SOURCE_DIR}/src/
+                --filter ${CMAKE_SOURCE_DIR}/include/
+                --exclude-unreachable-branches
+                --exclude-throw-branches
+                --html --html-details
+                --output ${CMAKE_BINARY_DIR}/coverage/index.html
+                --print-summary
+            WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
+            COMMENT "Generating code coverage report..."
+            VERBATIM
+        )
+        
+        # Add custom target for coverage with text output
+        add_custom_target(coverage-text
+            COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure
+            COMMAND ${GCOVR_PATH}
+                --root ${CMAKE_SOURCE_DIR}
+                --filter ${CMAKE_SOURCE_DIR}/src/
+                --filter ${CMAKE_SOURCE_DIR}/include/
+                --exclude-unreachable-branches
+                --exclude-throw-branches
+                --print-summary
+            WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
+            COMMENT "Generating code coverage summary..."
+            VERBATIM
+        )
+    endif()
 endif()
 
 # Optional: Enable clang-tidy
