@@ -46,6 +46,8 @@ include(GoogleTest)
 set(TEST_SOURCES
     test_config_manager.cpp
     test_miniflux_client.cpp
+    test_miniflux_client_with_mock.cpp
+    mock_server.cpp
 )
 
 # Create test executable
