@@ -119,6 +119,41 @@ The coverage report will show:
 
 Coverage reports are filtered to show only project source code (`src/` and `include/`), excluding tests and dependencies.
 
+### Current Coverage Status
+
+As of the latest test run, the `miniflux_client.cpp` implementation has:
+- **57.6% line coverage** (268/480 executable lines)
+- **88.5% function coverage** (23/26 functions)
+- **29.9% branch coverage** (684/2284 branches)
+
+#### Functions Without Test Coverage (0% coverage)
+
+The following functions are not covered by any tests:
+
+1. **`executeHttpsRequest`** (line 230)
+   - Handles HTTPS requests with SSL/TLS encryption
+   - Current tests only use HTTP, not HTTPS connections
+
+2. **`parseFeed`** (line 652)
+   - Parses JSON data to create Feed objects
+   - Not reached because tests don't call methods returning Feed structures
+
+3. **`parseEntry`** (line 791)
+   - Parses JSON data to create Entry objects
+   - Not reached because tests don't call methods returning Entry structures
+
+#### Functions With Low Coverage (<20% block coverage)
+
+These functions have tests but most code paths remain untested:
+
+- **`healthCheck`** (9% coverage) - Health check endpoint; error paths untested
+- **`getFeedCounters`** (10% coverage) - Feed counter retrieval; error handling untested
+- **`getFeedEntries`** (10% coverage) - Entry fetching with filters; most parameters untested
+- **`getFeeds`** (17% coverage) - Feed list retrieval; error scenarios untested
+- **`getCategoryFeeds`** (17% coverage) - Category feed fetching; error paths untested
+
+These gaps represent opportunities for improving test coverage by adding tests for HTTPS connections, JSON parsing paths, and error handling scenarios.
+
 ## Code Formatting
 
 Format all source files using clang-format:
