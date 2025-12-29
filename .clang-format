@@ -18,6 +18,7 @@ ColumnLimit: 100
 
 # Braces
 BreakBeforeBraces: Attach
+InsertBraces: true
 AllowShortBlocksOnASingleLine: Empty
 AllowShortFunctionsOnASingleLine: Empty
 AllowShortIfStatementsOnASingleLine: Never

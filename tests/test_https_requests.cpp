@@ -271,8 +271,9 @@ TEST_F(HttpsRequestTest, HttpsHandlesLargeResponse) {
         // Generate a large JSON response
         std::string large_body = R"({"entries": [)";
         for (int i = 0; i < 1000; i++) {
-            if (i > 0)
+            if (i > 0) {
                 large_body += ",";
+            }
             large_body += R"({"id":)" + std::to_string(i) + R"(,"title":"Entry )" +
                           std::to_string(i) + R"("})";
         }
