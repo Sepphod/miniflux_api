@@ -476,6 +476,59 @@ Connection Timeout:
 }
 
 /**
+ * @brief Logs request start information
+ * @param method HTTP method being used
+ * @param path API endpoint path
+ */
+void MinifluxClient::logRequestStart(const std::string& method, const std::string& path) const {
+    LOG_DEBUG << "===== NEW REQUEST =====";
+    LOG_DEBUG << "Method: " << method;
+    LOG_DEBUG << "Path: " << path;
+    LOG_DEBUG << "Full URL: " << server_url_ << path;
+}
+
+/**
+ * @brief Logs response details
+ * @param res HTTP response received
+ */
+void MinifluxClient::logResponseReceived(const HttpResponse& res) {
+    LOG_DEBUG << "===== RESPONSE RECEIVED =====";
+    LOG_DEBUG << "Status Code: " << res.result_int();
+    LOG_DEBUG << "Status Reason: " << res.reason();
+    LOG_DEBUG << "Body Length: " << res.body().length() << " bytes";
+
+    LOG_TRACE << "Response Headers:";
+    for (const auto& field : res) {
+        LOG_TRACE << "  " << field.name_string() << ": " << field.value();
+    }
+
+    if (res.body().length() < 500) {
+        LOG_TRACE << "Response Body: " << res.body();
+    } else {
+        LOG_TRACE << "Response Body (first 500 chars): " << res.body().substr(0, 500) << "...";
+    }
+}
+
+/**
+ * @brief Handles system errors and creates appropriate error response
+ * @param e System error caught during request
+ * @return Error object with diagnostic information
+ */
+Error MinifluxClient::handleSystemError(const boost::system::system_error& e) const {
+    LOG_ERROR << "===== REQUEST FAILED =====";
+    LOG_ERROR << "Boost.Beast error: " << e.what();
+    LOG_ERROR << "Error code: " << e.code().value();
+    LOG_ERROR << "Category: " << e.code().category().name();
+
+    std::string troubleshooting = generateTroubleshootingMessage(e.code());
+    if (!troubleshooting.empty()) {
+        LOG_ERROR << troubleshooting;
+    }
+
+    return createError(ErrorCode::NetworkError, std::format("Connection error: {}", e.what()));
+}
+
+/**
  * @brief Sends HTTP request to Miniflux API and returns JSON response
  * @param method HTTP method (GET, POST, PUT, DELETE)
  * @param path API endpoint path (e.g., /v1/feeds)
@@ -485,16 +538,12 @@ Connection Timeout:
 Result<nlohmann::json> MinifluxClient::makeRequest(const std::string& method,
                                                    const std::string& path,
                                                    const std::string& body) {
-    LOG_DEBUG << "===== NEW REQUEST =====";
-    LOG_DEBUG << "Method: " << method;
-    LOG_DEBUG << "Path: " << path;
-    LOG_DEBUG << "Full URL: " << server_url_ << path;
+    logRequestStart(method, path);
 
     try {
         // Resolve DNS
         tcp::resolver resolver(*ioc_);
         auto const results = resolver.resolve(host_, port_);
-
         LOG_DEBUG << "DNS resolved successfully";
 
         // Parse HTTP method
@@ -504,10 +553,8 @@ Result<nlohmann::json> MinifluxClient::makeRequest(const std::string& method,
                                                std::format("Unsupported HTTP method: {}", method)));
         }
 
-        // Build HTTP request
+        // Build and execute HTTP request
         auto req = buildHttpRequest(http_method_opt.value(), path, body);
-
-        // Execute request (HTTPS or HTTP)
         auto res_result =
             is_https_ ? executeHttpsRequest(req, results) : executeHttpRequest(req, results);
 
@@ -516,46 +563,18 @@ Result<nlohmann::json> MinifluxClient::makeRequest(const std::string& method,
         }
 
         auto& res = res_result.value();
-
-        // Debug output
-        LOG_DEBUG << "===== RESPONSE RECEIVED =====";
-        LOG_DEBUG << "Status Code: " << res.result_int();
-        LOG_DEBUG << "Status Reason: " << res.reason();
-        LOG_DEBUG << "Body Length: " << res.body().length() << " bytes";
-
-        LOG_TRACE << "Response Headers:";
-        for (const auto& field : res) {
-            LOG_TRACE << "  " << field.name_string() << ": " << field.value();
-        }
-
-        if (res.body().length() < 500) {
-            LOG_TRACE << "Response Body: " << res.body();
-        } else {
-            LOG_TRACE << "Response Body (first 500 chars): " << res.body().substr(0, 500) << "...";
-        }
+        logResponseReceived(res);
 
         // Validate HTTP status
-        auto error_opt = validateHttpStatus(static_cast<int>(res.result_int()), path, res);
-        if (error_opt) {
+        if (auto error_opt = validateHttpStatus(static_cast<int>(res.result_int()), path, res)) {
             return std::unexpected(*error_opt);
         }
 
-        // Parse JSON response
+        // Parse and return JSON response
         return parseJsonResponse(res);
 
     } catch (const boost::system::system_error& e) {
-        LOG_ERROR << "===== REQUEST FAILED =====";
-        LOG_ERROR << "Boost.Beast error: " << e.what();
-        LOG_ERROR << "Error code: " << e.code().value();
-        LOG_ERROR << "Category: " << e.code().category().name();
-
-        std::string troubleshooting = generateTroubleshootingMessage(e.code());
-        if (!troubleshooting.empty()) {
-            LOG_ERROR << troubleshooting;
-        }
-
-        return std::unexpected(
-            createError(ErrorCode::NetworkError, std::format("Connection error: {}", e.what())));
+        return std::unexpected(handleSystemError(e));
     } catch (const std::exception& e) {
         LOG_ERROR << "Exception during request: " << e.what();
         return std::unexpected(

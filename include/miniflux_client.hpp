@@ -180,6 +180,11 @@ private:
 
     [[nodiscard]] std::string generateTroubleshootingMessage(const BoostErrorCode& ec) const;
 
+    // Logging helpers
+    void logRequestStart(const std::string& method, const std::string& path) const;
+    static void logResponseReceived(const HttpResponse& res);
+    [[nodiscard]] Error handleSystemError(const boost::system::system_error& e) const;
+
     // JSON parsing helpers
     static Category parseCategory(const nlohmann::json& j);
     static Feed parseFeed(const nlohmann::json& j);
