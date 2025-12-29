@@ -22,6 +22,10 @@ constexpr std::int32_t kHttpUnauthorized = 401;
 constexpr std::int32_t kHttpNotFound = 404;
 constexpr std::int32_t kHttpInternalServerError = 500;
 
+// Timeout constants
+constexpr auto kHealthCheckTimeout = std::chrono::seconds(10);
+constexpr auto kStandardRequestTimeout = std::chrono::seconds(30);
+
 /**
  * @brief Converts HTTP method string to Beast's http::verb enum
  * @param method HTTP method name (GET, POST, PUT, DELETE)
@@ -41,6 +45,111 @@ std::optional<http::verb> parseHttpMethod(const std::string& method) noexcept {
         return http::verb::delete_;
     }
     return std::nullopt;
+}
+
+/**
+ * @brief Executes HTTPS request with SSL/TLS (generic over request body type)
+ * @tparam Body HTTP request body type (string_body, empty_body, etc.)
+ * @param ioc I/O context for async operations
+ * @param ssl_ctx SSL context for TLS connections
+ * @param host Server hostname for SNI
+ * @param req HTTP request to send
+ * @param results DNS resolution results for connection
+ * @param timeout Connection and operation timeout duration
+ * @return Result containing HTTP response or error
+ */
+template <typename Body>
+miniflux::Result<http::response<http::string_body>>
+executeHttpsRequestImpl(net::io_context& ioc, ssl::context& ssl_ctx, const std::string& host,
+                        const http::request<Body>& req, const tcp::resolver::results_type& results,
+                        std::chrono::seconds timeout) {
+    beast::ssl_stream<beast::tcp_stream> stream(ioc, ssl_ctx);
+
+    // Set SNI Hostname (required for many servers)
+    if (!SSL_set_tlsext_host_name(stream.native_handle(), host.c_str())) {
+        beast::error_code ec{static_cast<int>(::ERR_get_error()), net::error::get_ssl_category()};
+        return std::unexpected(
+            miniflux::Error{.code = miniflux::ErrorCode::NetworkError,
+                            .message = std::format("SSL SNI error: {}", ec.message()),
+                            .http_status = 0});
+    }
+
+    // Connect with timeout
+    beast::get_lowest_layer(stream).expires_after(timeout);
+    beast::get_lowest_layer(stream).connect(results);
+
+    LOG_DEBUG << "TCP connection established";
+
+    // SSL handshake with timeout
+    beast::get_lowest_layer(stream).expires_after(timeout);
+    stream.handshake(ssl::stream_base::client);
+
+    LOG_DEBUG << "SSL handshake completed";
+
+    // Send request with timeout
+    beast::get_lowest_layer(stream).expires_after(timeout);
+    auto bytes_written = http::write(stream, req);
+    LOG_DEBUG << "Request sent";
+    LOG_DEBUG << "Bytes written: " << bytes_written;
+
+    // Receive response
+    beast::flat_buffer buffer;
+    http::response<http::string_body> res;
+    auto bytes_read = http::read(stream, buffer, res);
+    LOG_DEBUG << "Bytes read: " << bytes_read;
+
+    // Gracefully close the stream
+    beast::error_code ec;
+    [[maybe_unused]] auto shutdown_result = stream.shutdown(ec);
+    // SSL shutdown can fail with "short read" which is normal
+    if (ec && ec != net::ssl::error::stream_truncated) {
+        LOG_DEBUG << "SSL shutdown: " << ec.message();
+    }
+
+    return res;
+}
+
+/**
+ * @brief Executes plain HTTP request (generic over request body type)
+ * @tparam Body HTTP request body type (string_body, empty_body, etc.)
+ * @param ioc I/O context for async operations
+ * @param req HTTP request to send
+ * @param results DNS resolution results for connection
+ * @param timeout Connection and operation timeout duration
+ * @return Result containing HTTP response or error
+ */
+template <typename Body>
+miniflux::Result<http::response<http::string_body>>
+executeHttpRequestImpl(net::io_context& ioc, const http::request<Body>& req,
+                       const tcp::resolver::results_type& results, std::chrono::seconds timeout) {
+    beast::tcp_stream stream(ioc);
+
+    // Connect with timeout
+    stream.expires_after(timeout);
+    stream.connect(results);
+
+    LOG_DEBUG << "TCP connection established";
+
+    // Send request with timeout
+    stream.expires_after(timeout);
+    auto bytes_written = http::write(stream, req);
+    LOG_DEBUG << "Request sent";
+    LOG_DEBUG << "Bytes written: " << bytes_written;
+
+    // Receive response
+    beast::flat_buffer buffer;
+    http::response<http::string_body> res;
+    auto bytes_read = http::read(stream, buffer, res);
+    LOG_DEBUG << "Bytes read: " << bytes_read;
+
+    // Gracefully close the socket
+    beast::error_code ec;
+    std::ignore = stream.socket().shutdown(tcp::socket::shutdown_both, ec);
+    if (ec && ec != beast::errc::not_connected) {
+        LOG_DEBUG << "Socket shutdown: " << ec.message();
+    }
+
+    return res;
 }
 
 } // anonymous namespace
@@ -228,48 +337,7 @@ MinifluxClient::HttpRequest MinifluxClient::buildHttpRequest(HttpVerb method,
  */
 Result<MinifluxClient::HttpResponse>
 MinifluxClient::executeHttpsRequest(const HttpRequest& req, const TcpResults& results) {
-    beast::ssl_stream<beast::tcp_stream> stream(*ioc_, *ssl_ctx_);
-
-    // Set SNI Hostname (required for many servers)
-    if (!SSL_set_tlsext_host_name(stream.native_handle(), host_.c_str())) {
-        beast::error_code ec{static_cast<int>(::ERR_get_error()), net::error::get_ssl_category()};
-        return std::unexpected(
-            createError(ErrorCode::NetworkError, std::format("SSL SNI error: {}", ec.message())));
-    }
-
-    // Connect with timeout
-    beast::get_lowest_layer(stream).expires_after(std::chrono::seconds(30));
-    beast::get_lowest_layer(stream).connect(results);
-
-    LOG_DEBUG << "TCP connection established";
-
-    // SSL handshake with timeout
-    beast::get_lowest_layer(stream).expires_after(std::chrono::seconds(30));
-    stream.handshake(ssl::stream_base::client);
-
-    LOG_DEBUG << "SSL handshake completed";
-
-    // Send request with timeout
-    beast::get_lowest_layer(stream).expires_after(std::chrono::seconds(30));
-    auto bytes_written = http::write(stream, req);
-    LOG_DEBUG << "Request sent";
-    LOG_DEBUG << "Bytes written: " << bytes_written;
-
-    // Receive response
-    beast::flat_buffer buffer;
-    HttpResponse res;
-    auto bytes_read = http::read(stream, buffer, res);
-    LOG_DEBUG << "Bytes read: " << bytes_read;
-
-    // Gracefully close the stream
-    beast::error_code ec;
-    [[maybe_unused]] auto shutdown_result = stream.shutdown(ec);
-    // SSL shutdown can fail with "short read" which is normal
-    if (ec && ec != net::ssl::error::stream_truncated) {
-        LOG_DEBUG << "SSL shutdown: " << ec.message();
-    }
-
-    return res;
+    return executeHttpsRequestImpl(*ioc_, *ssl_ctx_, host_, req, results, kStandardRequestTimeout);
 }
 
 /**
@@ -280,34 +348,7 @@ MinifluxClient::executeHttpsRequest(const HttpRequest& req, const TcpResults& re
  */
 Result<MinifluxClient::HttpResponse> MinifluxClient::executeHttpRequest(const HttpRequest& req,
                                                                         const TcpResults& results) {
-    beast::tcp_stream stream(*ioc_);
-
-    // Connect with timeout
-    stream.expires_after(std::chrono::seconds(30));
-    stream.connect(results);
-
-    LOG_DEBUG << "TCP connection established";
-
-    // Send request with timeout
-    stream.expires_after(std::chrono::seconds(30));
-    auto bytes_written = http::write(stream, req);
-    LOG_DEBUG << "Request sent";
-    LOG_DEBUG << "Bytes written: " << bytes_written;
-
-    // Receive response
-    beast::flat_buffer buffer;
-    HttpResponse res;
-    auto bytes_read = http::read(stream, buffer, res);
-    LOG_DEBUG << "Bytes read: " << bytes_read;
-
-    // Gracefully close the socket
-    beast::error_code ec;
-    std::ignore = stream.socket().shutdown(tcp::socket::shutdown_both, ec);
-    if (ec && ec != beast::errc::not_connected) {
-        LOG_DEBUG << "Socket shutdown: " << ec.message();
-    }
-
-    return res;
+    return executeHttpRequestImpl(*ioc_, req, results, kStandardRequestTimeout);
 }
 
 /**
@@ -550,56 +591,20 @@ Result<bool> MinifluxClient::healthCheck() {
         req.set(http::field::host, host_);
         req.set(http::field::user_agent, "miniflux-tui/1.0 (Boost.Beast)");
 
-        // Prepare buffer and response object
-        beast::flat_buffer buffer;
-        HttpResponse res;
-
+        // Execute request using generic implementation with health check timeout
+        Result<HttpResponse> res_result;
         if (is_https_) {
-            // HTTPS path: create SSL stream and perform full TLS handshake
-            beast::ssl_stream<beast::tcp_stream> stream(*ioc_, *ssl_ctx_);
-
-            // Set SNI hostname for proper certificate verification
-            if (!SSL_set_tlsext_host_name(stream.native_handle(), host_.c_str())) {
-                return std::unexpected(createError(ErrorCode::NetworkError, "SSL SNI error"));
-            }
-
-            // Connect with 10-second timeout
-            beast::get_lowest_layer(stream).expires_after(std::chrono::seconds(10));
-            beast::get_lowest_layer(stream).connect(results);
-
-            // Perform SSL/TLS handshake with 10-second timeout
-            beast::get_lowest_layer(stream).expires_after(std::chrono::seconds(10));
-            stream.handshake(ssl::stream_base::client);
-
-            // Send request and receive response with 10-second timeout
-            beast::get_lowest_layer(stream).expires_after(std::chrono::seconds(10));
-            auto bytes_written = http::write(stream, req);
-            LOG_DEBUG << "Healthcheck bytes written: " << bytes_written;
-            auto bytes_read = http::read(stream, buffer, res);
-            LOG_DEBUG << "Healthcheck bytes read: " << bytes_read;
-
-            // Clean shutdown (errors ignored - response already received)
-            beast::error_code ec;
-            std::ignore = stream.shutdown(ec);
+            res_result =
+                executeHttpsRequestImpl(*ioc_, *ssl_ctx_, host_, req, results, kHealthCheckTimeout);
         } else {
-            // Plain HTTP path: simpler connection without SSL overhead
-            beast::tcp_stream stream(*ioc_);
-
-            // Connect with 10-second timeout
-            stream.expires_after(std::chrono::seconds(10));
-            stream.connect(results);
-
-            // Send request and receive response with 10-second timeout
-            stream.expires_after(std::chrono::seconds(10));
-            auto bytes_written = http::write(stream, req);
-            LOG_DEBUG << "Healthcheck bytes written: " << bytes_written;
-            auto bytes_read = http::read(stream, buffer, res);
-            LOG_DEBUG << "Healthcheck bytes read: " << bytes_read;
-
-            // Clean shutdown (errors ignored)
-            beast::error_code ec;
-            std::ignore = stream.socket().shutdown(tcp::socket::shutdown_both, ec);
+            res_result = executeHttpRequestImpl(*ioc_, req, results, kHealthCheckTimeout);
         }
+
+        if (!res_result) {
+            return std::unexpected(res_result.error());
+        }
+
+        auto& res = res_result.value();
 
         // Health check succeeds only with HTTP 200 OK
         if (res.result_int() == kHttpOk) {
@@ -751,7 +756,8 @@ Result<std::vector<Feed>> MinifluxClient::getCategoryFeeds(std::int32_t category
 
 /**
  * @brief Fetches read/unread entry counts for all feeds
- * @return Result containing FeedCounters with read and unread counts mapped by feed ID, or error
+ * @return Result containing FeedCounters with read and unread counts mapped by feed ID, or
+ * error
  */
 Result<FeedCounters> MinifluxClient::getFeedCounters() {
     auto result = makeRequest("GET", "/v1/feeds/counters");

@@ -47,6 +47,7 @@ set(TEST_SOURCES
     test_config_manager.cpp
     test_miniflux_client.cpp
     test_miniflux_client_with_mock.cpp
+    test_https_requests.cpp
     mock_server.cpp
 )
 
