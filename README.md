@@ -56,6 +56,69 @@ cmake -DBUILD_EXAMPLES=OFF ..
 cmake --build .
 ```
 
+## Testing
+
+### Running Unit Tests
+
+The project includes comprehensive unit tests using Google Test:
+
+```bash
+# Build with tests (enabled by default)
+mkdir build && cd build
+cmake ..
+cmake --build .
+
+# Run all tests
+ctest
+
+# Or use the test executable directly
+./tests/miniflux_tests
+
+# Run tests with verbose output
+ctest --output-on-failure
+
+# Run specific tests by name
+./tests/miniflux_tests --gtest_filter=ConfigManagerTest.*
+```
+
+### Build without Tests
+
+```bash
+mkdir build && cd build
+cmake -DBUILD_TESTS=OFF ..
+cmake --build .
+```
+
+### Code Coverage
+
+Generate code coverage reports to see which lines are tested:
+
+```bash
+# 1. Install gcovr (one-time setup)
+brew install gcovr
+
+# 2. Configure with coverage enabled
+mkdir build && cd build
+cmake -DENABLE_COVERAGE=ON -DCMAKE_BUILD_TYPE=Debug ..
+cmake --build .
+
+# 3. Run tests and generate HTML coverage report
+make coverage
+
+# 4. Open the report in your browser
+open coverage/index.html
+
+# Alternative: Generate text summary only
+make coverage-text
+```
+
+The coverage report will show:
+- **Line coverage**: Percentage of code lines executed by tests
+- **Function coverage**: Percentage of functions called by tests
+- **Branch coverage**: Percentage of conditional branches tested
+
+Coverage reports are filtered to show only project source code (`src/` and `include/`), excluding tests and dependencies.
+
 ## Code Formatting
 
 Format all source files using clang-format:
@@ -84,17 +147,39 @@ find src -name "*.cpp" -exec clang-tidy {} -- -I./include -std=c++23 \;
 
 ```
 miniflux_api/
-├── CMakeLists.txt          # Main CMake configuration
-├── .clang-format           # Code formatting rules
-├── .clang-tidy             # Static analysis rules
-├── include/
-│   └── miniflux_api/
-│       └── miniflux_api.hpp    # Public API header
-├── src/
-│   └── miniflux_api.cpp        # Implementation
-└── examples/
-    ├── CMakeLists.txt
-    └── basic_example.cpp       # Example usage
+├── CMakeLists.txt              # Main CMake configuration
+├── README.md                   # Project documentation
+├── .clang-format               # Code formatting rules
+├── .clang-tidy                 # Static analysis rules
+├── config/
+│   └── config.json             # Example configuration file
+├── include/                    # Public headers
+│   ├── config_manager.hpp      # Configuration management
+│   ├── logger.hpp              # Logging utilities
+│   └── miniflux_client.hpp     # Main Miniflux API client
+├── src/                        # Implementation files
+│   ├── config_manager.cpp      # Configuration implementation
+│   └── miniflux_client.cpp     # Client implementation
+├── examples/                   # Example programs
+│   ├── CMakeLists.txt          # Examples build configuration
+│   ├── basic_example.cpp       # Basic usage example
+│   ├── ui_manager.cpp          # UI manager example
+│   └── include/
+│       └── ui_manager.hpp      # UI manager header
+├── tests/                      # Unit tests
+│   ├── CMakeLists.txt          # Tests build configuration
+│   ├── test_config_manager.cpp # Config manager tests
+│   ├── test_miniflux_client.cpp # Client tests
+│   ├── test_miniflux_client_with_mock.cpp # Mock server tests
+│   ├── mock_server.cpp         # Mock HTTP server implementation
+│   ├── mock_server.hpp         # Mock server header
+│   ├── test_config.json        # Test configuration
+│   └── TESTING_STRATEGIES.md   # Testing documentation
+└── build/                      # Build artifacts (generated)
+    ├── lib/                    # Compiled libraries
+    ├── bin/                    # Executable binaries
+    ├── tests/                  # Test executables
+    └── coverage/               # Coverage reports (if enabled)
 ```
 
 ## Usage
