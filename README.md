@@ -122,37 +122,29 @@ Coverage reports are filtered to show only project source code (`src/` and `incl
 ### Current Coverage Status
 
 As of the latest test run, the `miniflux_client.cpp` implementation has:
-- **57.6% line coverage** (268/480 executable lines)
-- **88.5% function coverage** (23/26 functions)
-- **29.9% branch coverage** (684/2284 branches)
+- **85.0% line coverage** (398/468 executable lines)
+- **100.0% function coverage** (30/30 functions) ✅
+- **43.3% branch coverage** (1046/2416 branches)
 
-#### Functions Without Test Coverage (0% coverage)
+#### Coverage Highlights
 
-The following functions are not covered by any tests:
+🎉 **All functions are now covered by tests!** The test suite includes:
 
-1. **`executeHttpsRequest`** (line 230)
-   - Handles HTTPS requests with SSL/TLS encryption
-   - Current tests only use HTTP, not HTTPS connections
+- **105 test cases** covering HTTP and HTTPS connections
+- **Mock server testing** for controlled API response testing
+- **HTTPS testing** with self-signed certificates and SSL/TLS validation
+- **Error handling tests** for various HTTP status codes (401, 404, 500, 503)
+- **Edge case coverage** including empty responses, large payloads, and malformed data
 
-2. **`parseFeed`** (line 652)
-   - Parses JSON data to create Feed objects
-   - Not reached because tests don't call methods returning Feed structures
+#### Remaining Improvement Opportunities
 
-3. **`parseEntry`** (line 791)
-   - Parses JSON data to create Entry objects
-   - Not reached because tests don't call methods returning Entry structures
+While function coverage is complete, there are still opportunities to improve line and branch coverage:
 
-#### Functions With Low Coverage (<20% block coverage)
+- **Error paths**: Some error handling branches (SSL errors, connection timeouts) are not fully tested
+- **Edge cases**: Additional tests for unusual input combinations and boundary conditions
+- **Exception paths**: Some error recovery code paths remain untested
 
-These functions have tests but most code paths remain untested:
-
-- **`healthCheck`** (9% coverage) - Health check endpoint; error paths untested
-- **`getFeedCounters`** (10% coverage) - Feed counter retrieval; error handling untested
-- **`getFeedEntries`** (10% coverage) - Entry fetching with filters; most parameters untested
-- **`getFeeds`** (17% coverage) - Feed list retrieval; error scenarios untested
-- **`getCategoryFeeds`** (17% coverage) - Category feed fetching; error paths untested
-
-These gaps represent opportunities for improving test coverage by adding tests for HTTPS connections, JSON parsing paths, and error handling scenarios.
+The current coverage provides a solid foundation with all critical functionality tested through both unit tests and integration tests with a mock server.
 
 ## Code Formatting
 
