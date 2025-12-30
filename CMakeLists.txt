@@ -35,6 +35,30 @@ if(ENABLE_COVERAGE)
     set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} --coverage")
 endif()
 
+# Google Benchmark option
+option(ENABLE_BENCHMARKING "Enable Google Benchmark for performance testing" OFF)
+if(ENABLE_BENCHMARKING)
+    message(STATUS "Google Benchmark enabled")
+    
+    # Fetch Google Benchmark
+    include(FetchContent)
+    FetchContent_Declare(
+        benchmark
+        GIT_REPOSITORY https://github.com/google/benchmark.git
+        GIT_TAG v1.8.3  # Latest stable version
+    )
+    
+    # Disable benchmark testing and integration with GoogleTest
+    set(BENCHMARK_ENABLE_TESTING OFF CACHE BOOL "" FORCE)
+    set(BENCHMARK_ENABLE_GTEST_TESTS OFF CACHE BOOL "" FORCE)
+    set(BENCHMARK_ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
+    
+    FetchContent_MakeAvailable(benchmark)
+    
+    # Add benchmarks subdirectory
+    add_subdirectory(benchmarks)
+endif()
+
 # Find OpenSSL (required for HTTPS)
 find_package(OpenSSL REQUIRED)
 

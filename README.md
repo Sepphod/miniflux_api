@@ -89,6 +89,41 @@ cmake -DBUILD_TESTS=OFF ..
 cmake --build .
 ```
 
+### Performance Benchmarking
+
+Measure the runtime performance of API requests using Google Benchmark:
+
+```bash
+# 1. Configure with benchmarking enabled
+mkdir build && cd build
+cmake -DENABLE_BENCHMARKING=ON ..
+cmake --build .
+
+# 2. Run all benchmarks
+./benchmarks/miniflux_benchmarks
+
+# 3. Run specific benchmarks
+./benchmarks/miniflux_benchmarks --benchmark_filter=BM_GetFeeds
+
+# 4. Run with more repetitions for accuracy
+./benchmarks/miniflux_benchmarks --benchmark_repetitions=10
+
+# 5. Export results to JSON
+./benchmarks/miniflux_benchmarks --benchmark_out=results.json --benchmark_out_format=json
+```
+
+**Available benchmarks:**
+- `BM_HealthCheck` - Health check endpoint (fastest)
+- `BM_GetCategories` - Fetch all categories
+- `BM_GetFeeds` - Fetch all feeds
+- `BM_GetFeedCounters` - Fetch read/unread counters
+- `BM_GetCurrentUser` - Fetch current user info
+- `BM_GetFeedEntriesVaryingSize` - Feed entries with varying limits (10, 50, 100, 200)
+- `BM_GetCategoryFeeds` - Fetch feeds for a specific category
+- `BM_SequentialRequests` - Typical workflow with multiple requests
+
+See [benchmarks/README.md](benchmarks/README.md) for detailed documentation.
+
 ### Code Coverage
 
 Generate code coverage reports to see which lines are tested:
@@ -202,10 +237,15 @@ miniflux_api/
 │   ├── mock_server.hpp         # Mock server header
 │   ├── test_config.json        # Test configuration
 │   └── TESTING_STRATEGIES.md   # Testing documentation
+├── benchmarks/                 # Performance benchmarks
+│   ├── CMakeLists.txt          # Benchmarks build configuration
+│   ├── benchmark_requests.cpp  # Google Benchmark tests
+│   └── README.md               # Benchmarking documentation
 └── build/                      # Build artifacts (generated)
     ├── lib/                    # Compiled libraries
     ├── bin/                    # Executable binaries
     ├── tests/                  # Test executables
+    ├── benchmarks/             # Benchmark executables
     └── coverage/               # Coverage reports (if enabled)
 ```
 
