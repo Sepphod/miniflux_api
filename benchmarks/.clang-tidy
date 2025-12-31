@@ -1,0 +1,34 @@
+# clang-tidy configuration for Google Benchmark tests
+# 
+# Google Benchmark generates code that triggers some clang-tidy warnings
+# that cannot be fixed without breaking the benchmark framework.
+
+Checks: >
+  -*,
+  bugprone-*,
+  clang-analyzer-*,
+  cppcoreguidelines-*,
+  modernize-*,
+  performance-*,
+  readability-*,
+  -cppcoreguidelines-avoid-magic-numbers,
+  -readability-magic-numbers,
+  -cppcoreguidelines-owning-memory,
+  -cppcoreguidelines-avoid-non-const-global-variables,
+  -cppcoreguidelines-avoid-c-arrays,
+  -modernize-avoid-c-arrays,
+  -readability-identifier-length,
+  -cert-err58-cpp
+
+# Suppress warnings for benchmark macro-generated code
+CheckOptions:
+  - key: readability-identifier-naming.VariableCase
+    value: aNy_CasE
+  - key: readability-identifier-naming.FunctionCase
+    value: aNy_CasE
+  - key: readability-identifier-naming.NamespaceCase
+    value: aNy_CasE
+
+WarningsAsErrors: ''
+HeaderFilterRegex: ''
+FormatStyle: file
