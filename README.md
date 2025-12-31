@@ -41,7 +41,7 @@ The project supports several build options that can be enabled/disabled:
 **Example usage:**
 
 ```bash
-cmake -DENABLE_BENCHMARKING=ON -DBUILD_EXAMPLES=OFF -DCMAKE_BUILD_TYPE=Release ..
+cmake -DENABLE_BENCHMARKING=ON -DENABLE_CLANG_TIDY=ON -DCMAKE_BUILD_TYPE=Release ..
 ```
 
 ## Building

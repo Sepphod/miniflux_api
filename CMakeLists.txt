@@ -41,19 +41,19 @@ if(ENABLE_BENCHMARKING)
     message(STATUS "Google Benchmark enabled")
     
     # Fetch Google Benchmark
-    include(FetchContent)
-    FetchContent_Declare(
-        benchmark
-        GIT_REPOSITORY https://github.com/google/benchmark.git
-        GIT_TAG v1.8.3  # Latest stable version
-    )
-    
+    # include(FetchContent)
+    # FetchContent_Declare(
+    #     benchmark
+    #     GIT_REPOSITORY https://github.com/google/benchmark.git
+    #     GIT_TAG v1.8.3  # Latest stable version
+    # )
+    find_package(benchmark REQUIRED)
     # Disable benchmark testing and integration with GoogleTest
     set(BENCHMARK_ENABLE_TESTING OFF CACHE BOOL "" FORCE)
     set(BENCHMARK_ENABLE_GTEST_TESTS OFF CACHE BOOL "" FORCE)
     set(BENCHMARK_ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
     
-    FetchContent_MakeAvailable(benchmark)
+    # FetchContent_MakeAvailable(benchmark)
     
     # Add benchmarks subdirectory
     add_subdirectory(benchmarks)
@@ -177,14 +177,23 @@ endif()
 # Optional: Enable clang-tidy
 option(ENABLE_CLANG_TIDY "Enable clang-tidy analysis" OFF)
 if(ENABLE_CLANG_TIDY)
-    find_program(CLANG_TIDY_COMMAND NAMES clang-tidy)
+    # Try to find clang-tidy in LLVM directory first, then in PATH
+    find_program(CLANG_TIDY_COMMAND 
+        NAMES clang-tidy
+        PATHS /opt/homebrew/opt/llvm/bin
+        NO_DEFAULT_PATH
+    )
+    if(NOT CLANG_TIDY_COMMAND)
+        find_program(CLANG_TIDY_COMMAND NAMES clang-tidy)
+    endif()
+    
     if(CLANG_TIDY_COMMAND)
         set_target_properties(${PROJECT_NAME} PROPERTIES
             CXX_CLANG_TIDY "${CLANG_TIDY_COMMAND}"
         )
-        message(STATUS "clang-tidy enabled")
+        message(STATUS "clang-tidy enabled: ${CLANG_TIDY_COMMAND}")
     else()
-        message(WARNING "clang-tidy requested but not found")
+        message(WARNING "clang-tidy requested but not found. Install with: brew install llvm")
     endif()
 endif()
 
