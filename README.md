@@ -31,7 +31,7 @@ export PATH="/opt/homebrew/opt/llvm/bin:$PATH"
 The project supports several build options that can be enabled/disabled:
 
 | Option | Default | Description |
-|--------|---------|-------------|
+| ------ | ------- | ----------- |
 | `BUILD_EXAMPLES` | `ON` | Build example programs |
 | `BUILD_TESTS` | `ON` | Build unit tests (Google Test) |
 | `ENABLE_COVERAGE` | `OFF` | Enable code coverage reporting |
@@ -39,6 +39,7 @@ The project supports several build options that can be enabled/disabled:
 | `ENABLE_CLANG_TIDY` | `OFF` | Enable clang-tidy static analysis |
 
 **Example usage:**
+
 ```bash
 cmake -DENABLE_BENCHMARKING=ON -DBUILD_EXAMPLES=OFF -DCMAKE_BUILD_TYPE=Release ..
 ```
@@ -110,7 +111,66 @@ cmake -DBUILD_TESTS=OFF ..
 cmake --build .
 ```
 
-### Performance Benchmarking
+### Code Coverage
+
+Generate code coverage reports to see which lines are tested:
+
+```bash
+# 1. Install gcovr (one-time setup)
+brew install gcovr
+
+# 2. Configure with coverage enabled
+mkdir build && cd build
+cmake -DENABLE_COVERAGE=ON -DCMAKE_BUILD_TYPE=Debug ..
+cmake --build .
+
+# 3. Run tests and generate HTML coverage report
+make coverage
+
+# 4. Open the report in your browser
+open coverage/index.html
+
+# Alternative: Generate text summary only
+make coverage-text
+```
+
+The coverage report will show:
+
+- **Line coverage**: Percentage of code lines executed by tests
+- **Function coverage**: Percentage of functions called by tests
+- **Branch coverage**: Percentage of conditional branches tested
+
+Coverage reports are filtered to show only project source code (`src/` and `include/`), excluding tests and dependencies.
+
+### Current Coverage Status
+
+As of the latest test run, the `miniflux_client.cpp` implementation has:
+
+- **85.0% line coverage** (398/468 executable lines)
+- **100.0% function coverage** (30/30 functions) ✅
+- **43.3% branch coverage** (1046/2416 branches)
+
+#### Coverage Highlights
+
+🎉 **All functions are now covered by tests!** The test suite includes:
+
+- **105 test cases** covering HTTP and HTTPS connections
+- **Mock server testing** for controlled API response testing
+- **HTTPS testing** with self-signed certificates and SSL/TLS validation
+- **Error handling tests** for various HTTP status codes (401, 404, 500, 503)
+- **Edge case coverage** including empty responses, large payloads, and malformed data
+
+#### Remaining Improvement Opportunities
+
+While function coverage is complete, there are still opportunities to improve line and branch coverage:
+
+- **Error paths**: Some error handling branches (SSL errors, connection timeouts) are not fully tested
+- **Edge cases**: Additional tests for unusual input combinations and boundary conditions
+- **Exception paths**: Some error recovery code paths remain untested
+
+The current coverage provides a solid foundation with all critical functionality tested through both unit tests and integration tests with a mock server.
+
+## Performance Benchmarking
 
 Measure the runtime performance of API requests using Google Benchmark:
 
@@ -137,6 +197,7 @@ cmake --build .
 ```
 
 **Available benchmarks:**
+
 - `BM_HealthCheck` - Health check endpoint (fastest)
 - `BM_GetCategories` - Fetch all categories
 - `BM_GetFeeds` - Fetch all feeds
@@ -147,13 +208,14 @@ cmake --build .
 - `BM_SequentialRequests` - Typical workflow with multiple requests
 
 **💡 Tip:** For accurate production measurements, build in Release mode:
+
 ```bash
 cmake -DENABLE_BENCHMARKING=ON -DCMAKE_BUILD_TYPE=Release ..
 ```
 
 See [benchmarks/README.md](benchmarks/README.md) for detailed documentation.
 
-#### Current benchmarks
+### Current benchmarks
 
 ```bash
 ➜ ~/projects/miniflux_api/benchmarks git:(runtime_measurement) ✗ ./run_benchmarks.sh
@@ -186,63 +248,6 @@ BM_GetCategoryFeeds                     135 ms         10.2 ms           74
 BM_SequentialRequests                   354 ms         36.1 ms           10
 ```
 
-### Code Coverage
-
-Generate code coverage reports to see which lines are tested:
-
-```bash
-# 1. Install gcovr (one-time setup)
-brew install gcovr
-
-# 2. Configure with coverage enabled
-mkdir build && cd build
-cmake -DENABLE_COVERAGE=ON -DCMAKE_BUILD_TYPE=Debug ..
-cmake --build .
-
-# 3. Run tests and generate HTML coverage report
-make coverage
-
-# 4. Open the report in your browser
-open coverage/index.html
-
-# Alternative: Generate text summary only
-make coverage-text
-```
-
-The coverage report will show:
-- **Line coverage**: Percentage of code lines executed by tests
-- **Function coverage**: Percentage of functions called by tests
-- **Branch coverage**: Percentage of conditional branches tested
-
-Coverage reports are filtered to show only project source code (`src/` and `include/`), excluding tests and dependencies.
-
-### Current Coverage Status
-
-As of the latest test run, the `miniflux_client.cpp` implementation has:
-- **85.0% line coverage** (398/468 executable lines)
-- **100.0% function coverage** (30/30 functions) ✅
-- **43.3% branch coverage** (1046/2416 branches)
-
-#### Coverage Highlights
-
-🎉 **All functions are now covered by tests!** The test suite includes:
-
-- **105 test cases** covering HTTP and HTTPS connections
-- **Mock server testing** for controlled API response testing
-- **HTTPS testing** with self-signed certificates and SSL/TLS validation
-- **Error handling tests** for various HTTP status codes (401, 404, 500, 503)
-- **Edge case coverage** including empty responses, large payloads, and malformed data
-
-#### Remaining Improvement Opportunities
-
-While function coverage is complete, there are still opportunities to improve line and branch coverage:
-
-- **Error paths**: Some error handling branches (SSL errors, connection timeouts) are not fully tested
-- **Edge cases**: Additional tests for unusual input combinations and boundary conditions
-- **Exception paths**: Some error recovery code paths remain untested
-
-The current coverage provides a solid foundation with all critical functionality tested through both unit tests and integration tests with a mock server.
-
 ## Code Formatting
 
 Format all source files using clang-format:
@@ -269,7 +274,7 @@ find src -name "*.cpp" -exec clang-tidy {} -- -I./include -std=c++23 \;
 
 ## Project Structure
 
-```
+```bash
 miniflux_api/
 ├── CMakeLists.txt              # Main CMake configuration
 ├── README.md                   # Project documentation
@@ -336,6 +341,7 @@ int main() {
 ### Compiler Configuration
 
 The project is configured to use Clang from Homebrew. The CMakeLists.txt file sets:
+
 - C++23 standard (`-std=c++23`)
 - Warning flags: `-Wall -Wextra -Wpedantic`
 - Debug flags: `-g -O0`
@@ -352,6 +358,7 @@ cmake -DCMAKE_C_COMPILER=/opt/homebrew/opt/llvm/bin/clang \
 ### Code Style
 
 The project uses a clang-format configuration based on LLVM style with:
+
 - 4 spaces indentation
 - 100 character line limit
 - Left pointer/reference alignment
