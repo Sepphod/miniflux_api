@@ -1,7 +1,10 @@
 #include "config_manager.hpp"
 
 #include <cstdlib>
+#include <exception>
+#include <filesystem>
 #include <fstream>
+#include <nlohmann/json.hpp>
 
 #include "logger.hpp"
 
@@ -72,7 +75,7 @@ bool ConfigManager::validate() const {
     }
 
     // Validate URL format
-    if (!config_.server.url.starts_with("http://") && config_.server.url.find("https://") != 0) {
+    if (!config_.server.url.starts_with("http://") && !config_.server.url.starts_with("https://")) {
         LOG_ERROR << "Server URL must start with http:// or https://";
         return false;
     }
