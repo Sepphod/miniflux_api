@@ -5,9 +5,13 @@ A modern C++23 library for interacting with the Miniflux API.
 ## Features
 
 - 🚀 Modern C++23 standards
-- 🔧 CMake build system
+- 🔧 CMake build system with flexible options
 - 🎨 clang-format for code formatting
 - ✅ clang-tidy for static analysis
+- 🧪 Comprehensive unit tests with Google Test
+- 📊 Performance benchmarking with Google Benchmark
+- 📈 Code coverage reporting with gcovr
+- 🔒 HTTPS/TLS support with OpenSSL
 - 📦 Built with Clang from Homebrew
 
 ## Prerequisites
@@ -20,6 +24,23 @@ brew install llvm cmake
 
 # Add LLVM to your PATH (add to ~/.zshrc for persistence)
 export PATH="/opt/homebrew/opt/llvm/bin:$PATH"
+```
+
+## CMake Build Options
+
+The project supports several build options that can be enabled/disabled:
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `BUILD_EXAMPLES` | `ON` | Build example programs |
+| `BUILD_TESTS` | `ON` | Build unit tests (Google Test) |
+| `ENABLE_COVERAGE` | `OFF` | Enable code coverage reporting |
+| `ENABLE_BENCHMARKING` | `OFF` | Build performance benchmarks (Google Benchmark) |
+| `ENABLE_CLANG_TIDY` | `OFF` | Enable clang-tidy static analysis |
+
+**Example usage:**
+```bash
+cmake -DENABLE_BENCHMARKING=ON -DBUILD_EXAMPLES=OFF -DCMAKE_BUILD_TYPE=Release ..
 ```
 
 ## Building
@@ -102,6 +123,9 @@ cmake --build .
 # 2. Run all benchmarks
 ./benchmarks/miniflux_benchmarks
 
+# Or use the convenience script
+../benchmarks/run_benchmarks.sh
+
 # 3. Run specific benchmarks
 ./benchmarks/miniflux_benchmarks --benchmark_filter=BM_GetFeeds
 
@@ -121,6 +145,11 @@ cmake --build .
 - `BM_GetFeedEntriesVaryingSize` - Feed entries with varying limits (10, 50, 100, 200)
 - `BM_GetCategoryFeeds` - Fetch feeds for a specific category
 - `BM_SequentialRequests` - Typical workflow with multiple requests
+
+**💡 Tip:** For accurate production measurements, build in Release mode:
+```bash
+cmake -DENABLE_BENCHMARKING=ON -DCMAKE_BUILD_TYPE=Release ..
+```
 
 See [benchmarks/README.md](benchmarks/README.md) for detailed documentation.
 
@@ -237,16 +266,20 @@ miniflux_api/
 │   ├── mock_server.hpp         # Mock server header
 │   ├── test_config.json        # Test configuration
 │   └── TESTING_STRATEGIES.md   # Testing documentation
-├── benchmarks/                 # Performance benchmarks
+├── benchmarks/                 # Performance benchmarks (Google Benchmark)
 │   ├── CMakeLists.txt          # Benchmarks build configuration
-│   ├── benchmark_requests.cpp  # Google Benchmark tests
-│   └── README.md               # Benchmarking documentation
+│   ├── benchmark_requests.cpp  # Benchmark implementations
+│   ├── run_benchmarks.sh       # Convenience runner script
+│   ├── README.md               # Detailed benchmarking guide
+│   └── IMPLEMENTATION.md       # Implementation summary
 └── build/                      # Build artifacts (generated)
     ├── lib/                    # Compiled libraries
     ├── bin/                    # Executable binaries
+    ├── examples/               # Example executables
     ├── tests/                  # Test executables
     ├── benchmarks/             # Benchmark executables
-    └── coverage/               # Coverage reports (if enabled)
+    │   └── miniflux_benchmarks # Benchmark binary (when enabled)
+    └── coverage/               # Coverage reports (when enabled)
 ```
 
 ## Usage
