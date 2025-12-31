@@ -23,10 +23,12 @@
 #include <stdexcept>
 
 #include "config_manager.hpp"
+#include "logger.hpp"
 #include "miniflux_client.hpp"
 
 // Global client instance (reused across benchmarks for consistency)
-static std::unique_ptr<miniflux::MinifluxClient> g_client;
+namespace {
+std::unique_ptr<miniflux::MinifluxClient> g_client;
 
 /**
  * @brief Initialize the Miniflux client from config file
@@ -34,8 +36,11 @@ static std::unique_ptr<miniflux::MinifluxClient> g_client;
  * This function is called once to set up the client for all benchmarks.
  * It loads the configuration from config.json in the benchmark directory.
  */
-static void SetupClient() {
+void SetupClient() {
     if (!g_client) {
+        // Disable logging for benchmarks to avoid overhead and clutter
+        miniflux::Logger::disable();
+
         miniflux::ConfigManager config_mgr;
         if (!config_mgr.load("config.json")) {
             throw std::runtime_error(
@@ -58,7 +63,7 @@ static void SetupClient() {
  * typically the fastest endpoint as it doesn't require authentication
  * or database queries.
  */
-static void BM_HealthCheck(benchmark::State& state) {
+void BM_HealthCheck(benchmark::State& state) {
     SetupClient();
 
     for (auto _ : state) {
@@ -78,7 +83,7 @@ BENCHMARK(BM_HealthCheck)->Unit(benchmark::kMillisecond);
  *
  * Measures the performance of fetching all categories from the server.
  */
-static void BM_GetCategories(benchmark::State& state) {
+void BM_GetCategories(benchmark::State& state) {
     SetupClient();
 
     for (auto _ : state) {
@@ -98,7 +103,7 @@ BENCHMARK(BM_GetCategories)->Unit(benchmark::kMillisecond);
  *
  * Measures the performance of fetching all feeds from the server.
  */
-static void BM_GetFeeds(benchmark::State& state) {
+void BM_GetFeeds(benchmark::State& state) {
     SetupClient();
 
     for (auto _ : state) {
@@ -118,7 +123,7 @@ BENCHMARK(BM_GetFeeds)->Unit(benchmark::kMillisecond);
  *
  * Measures the performance of fetching read/unread counters for all feeds.
  */
-static void BM_GetFeedCounters(benchmark::State& state) {
+void BM_GetFeedCounters(benchmark::State& state) {
     SetupClient();
 
     for (auto _ : state) {
@@ -138,7 +143,7 @@ BENCHMARK(BM_GetFeedCounters)->Unit(benchmark::kMillisecond);
  *
  * Measures the performance of fetching the current user's information.
  */
-static void BM_GetCurrentUser(benchmark::State& state) {
+void BM_GetCurrentUser(benchmark::State& state) {
     SetupClient();
 
     for (auto _ : state) {
@@ -162,11 +167,11 @@ BENCHMARK(BM_GetCurrentUser)->Unit(benchmark::kMillisecond);
  * Note: The feed_id is hardcoded to 1. You may need to adjust this
  * based on your Miniflux setup.
  */
-static void BM_GetFeedEntriesVaryingSize(benchmark::State& state) {
+void BM_GetFeedEntriesVaryingSize(benchmark::State& state) {
     SetupClient();
 
-    const int32_t feed_id = 1; // Adjust this based on your setup
-    const int32_t limit = state.range(0);
+    const int32_t feed_id = 110; // Adjust this based on your setup
+    const auto limit = static_cast<std::int32_t>(state.range(0));
 
     for (auto _ : state) {
         auto result = g_client->getFeedEntries(feed_id, "unread", limit);
@@ -195,10 +200,10 @@ BENCHMARK(BM_GetFeedEntriesVaryingSize)
  * Note: The category_id is hardcoded to 1. You may need to adjust this
  * based on your Miniflux setup.
  */
-static void BM_GetCategoryFeeds(benchmark::State& state) {
+void BM_GetCategoryFeeds(benchmark::State& state) {
     SetupClient();
 
-    const int32_t category_id = 1; // Adjust this based on your setup
+    const int32_t category_id = 7; // Adjust this based on your setup
 
     for (auto _ : state) {
         auto result = g_client->getCategoryFeeds(category_id);
@@ -218,7 +223,7 @@ BENCHMARK(BM_GetCategoryFeeds)->Unit(benchmark::kMillisecond);
  * Simulates a typical application workflow by making multiple
  * sequential requests (categories, feeds, counters).
  */
-static void BM_SequentialRequests(benchmark::State& state) {
+void BM_SequentialRequests(benchmark::State& state) {
     SetupClient();
 
     for (auto _ : state) {
@@ -240,3 +245,5 @@ static void BM_SequentialRequests(benchmark::State& state) {
 BENCHMARK(BM_SequentialRequests)->Unit(benchmark::kMillisecond);
 
 // The main() function is provided by benchmark::benchmark_main
+
+} // namespace
