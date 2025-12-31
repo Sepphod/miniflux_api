@@ -20,7 +20,7 @@ On macOS, install the required tools using Homebrew:
 
 ```bash
 # Install LLVM (includes clang, clang-format, clang-tidy)
-brew install llvm cmake
+brew install llvm cmake google-benchmark gcovr
 
 # Add LLVM to your PATH (add to ~/.zshrc for persistence)
 export PATH="/opt/homebrew/opt/llvm/bin:$PATH"
@@ -31,7 +31,7 @@ export PATH="/opt/homebrew/opt/llvm/bin:$PATH"
 The project supports several build options that can be enabled/disabled:
 
 | Option | Default | Description |
-|--------|---------|-------------|
+| ------ | ------- | ----------- |
 | `BUILD_EXAMPLES` | `ON` | Build example programs |
 | `BUILD_TESTS` | `ON` | Build unit tests (Google Test) |
 | `ENABLE_COVERAGE` | `OFF` | Enable code coverage reporting |
@@ -39,8 +39,9 @@ The project supports several build options that can be enabled/disabled:
 | `ENABLE_CLANG_TIDY` | `OFF` | Enable clang-tidy static analysis |
 
 **Example usage:**
+
 ```bash
-cmake -DENABLE_BENCHMARKING=ON -DBUILD_EXAMPLES=OFF -DCMAKE_BUILD_TYPE=Release ..
+cmake -DENABLE_BENCHMARKING=ON -DENABLE_CLANG_TIDY=ON -DCMAKE_BUILD_TYPE=Release ..
 ```
 
 ## Building
@@ -110,7 +111,66 @@ cmake -DBUILD_TESTS=OFF ..
 cmake --build .
 ```
 
-### Performance Benchmarking
+### Code Coverage
+
+Generate code coverage reports to see which lines are tested:
+
+```bash
+# 1. Install gcovr (one-time setup)
+brew install gcovr
+
+# 2. Configure with coverage enabled
+mkdir build && cd build
+cmake -DENABLE_COVERAGE=ON -DCMAKE_BUILD_TYPE=Debug ..
+cmake --build .
+
+# 3. Run tests and generate HTML coverage report
+make coverage
+
+# 4. Open the report in your browser
+open coverage/index.html
+
+# Alternative: Generate text summary only
+make coverage-text
+```
+
+The coverage report will show:
+
+- **Line coverage**: Percentage of code lines executed by tests
+- **Function coverage**: Percentage of functions called by tests
+- **Branch coverage**: Percentage of conditional branches tested
+
+Coverage reports are filtered to show only project source code (`src/` and `include/`), excluding tests and dependencies.
+
+### Current Coverage Status
+
+As of the latest test run, the `miniflux_client.cpp` implementation has:
+
+- **85.0% line coverage** (398/468 executable lines)
+- **100.0% function coverage** (30/30 functions) ✅
+- **43.3% branch coverage** (1046/2416 branches)
+
+#### Coverage Highlights
+
+🎉 **All functions are now covered by tests!** The test suite includes:
+
+- **105 test cases** covering HTTP and HTTPS connections
+- **Mock server testing** for controlled API response testing
+- **HTTPS testing** with self-signed certificates and SSL/TLS validation
+- **Error handling tests** for various HTTP status codes (401, 404, 500, 503)
+- **Edge case coverage** including empty responses, large payloads, and malformed data
+
+#### Remaining Improvement Opportunities
+
+While function coverage is complete, there are still opportunities to improve line and branch coverage:
+
+- **Error paths**: Some error handling branches (SSL errors, connection timeouts) are not fully tested
+- **Edge cases**: Additional tests for unusual input combinations and boundary conditions
+- **Exception paths**: Some error recovery code paths remain untested
+
+The current coverage provides a solid foundation with all critical functionality tested through both unit tests and integration tests with a mock server.
+
+## Performance Benchmarking
 
 Measure the runtime performance of API requests using Google Benchmark:
 
@@ -137,6 +197,7 @@ cmake --build .
 ```
 
 **Available benchmarks:**
+
 - `BM_HealthCheck` - Health check endpoint (fastest)
 - `BM_GetCategories` - Fetch all categories
 - `BM_GetFeeds` - Fetch all feeds
@@ -147,101 +208,44 @@ cmake --build .
 - `BM_SequentialRequests` - Typical workflow with multiple requests
 
 **💡 Tip:** For accurate production measurements, build in Release mode:
+
 ```bash
 cmake -DENABLE_BENCHMARKING=ON -DCMAKE_BUILD_TYPE=Release ..
 ```
 
 See [benchmarks/README.md](benchmarks/README.md) for detailed documentation.
 
-#### Current benchmarks
+### Current benchmarks
 
 ```bash
-➜ ~/projects/miniflux_api/benchmarks git:(runtime_measurement) ✗ ./run_benchmarks.sh
+➜ ~/projects/miniflux_api/benchmarks git:(minor_refactoring) ✗ ./run_benchmarks.sh
 Running all benchmarks...
 Unable to determine clock rate from sysctl: hw.cpufrequency: No such file or directory
 This does not affect benchmark measurements, only the metadata output.
 ***WARNING*** Failed to set thread affinity. Estimated CPU frequency may be incorrect.
-2025-12-31T09:24:59+01:00
+2025-12-31T10:52:14+01:00
 Running ./miniflux_benchmarks
-Run on (10 X 23.9997 MHz CPU s)
+Run on (10 X 24 MHz CPU s)
 CPU Caches:
   L1 Data 64 KiB
   L1 Instruction 128 KiB
   L2 Unified 4096 KiB (x10)
-Load Average: 4.41, 3.96, 3.90
-***WARNING*** Library was built as DEBUG. Timings may be affected.
+Load Average: 4.10, 3.57, 3.76
 ---------------------------------------------------------------------------
 Benchmark                                 Time             CPU   Iterations
 ---------------------------------------------------------------------------
-BM_HealthCheck                         3691 ms         5.64 ms            1
-BM_GetCategories                       98.4 ms         4.76 ms          100
-BM_GetFeeds                             152 ms         26.5 ms           30
-BM_GetFeedCounters                      103 ms         6.31 ms          129
-BM_GetCurrentUser                      97.1 ms         5.45 ms          111
-BM_GetFeedEntriesVaryingSize/10         125 ms         10.3 ms           65
-BM_GetFeedEntriesVaryingSize/50         181 ms         23.6 ms           31
-BM_GetFeedEntriesVaryingSize/100        211 ms         36.9 ms           18
-BM_GetFeedEntriesVaryingSize/200        214 ms         43.2 ms           17
-BM_GetCategoryFeeds                     135 ms         10.2 ms           74
-BM_SequentialRequests                   354 ms         36.1 ms           10
+BM_HealthCheck                         4264 ms         5.59 ms            1
+BM_GetCategories                       97.8 ms         4.40 ms          100
+BM_GetFeeds                             125 ms         7.36 ms           88
+BM_GetFeedCounters                     99.4 ms         4.09 ms          100
+BM_GetCurrentUser                      97.8 ms         4.00 ms          100
+BM_GetFeedEntriesVaryingSize/10         119 ms         5.72 ms          124
+BM_GetFeedEntriesVaryingSize/50         154 ms         9.08 ms           72
+BM_GetFeedEntriesVaryingSize/100        177 ms         11.6 ms           60
+BM_GetFeedEntriesVaryingSize/200        191 ms         12.5 ms           56
+BM_GetCategoryFeeds                     132 ms         5.12 ms          100
+BM_SequentialRequests                   321 ms         15.8 ms           10
 ```
-
-### Code Coverage
-
-Generate code coverage reports to see which lines are tested:
-
-```bash
-# 1. Install gcovr (one-time setup)
-brew install gcovr
-
-# 2. Configure with coverage enabled
-mkdir build && cd build
-cmake -DENABLE_COVERAGE=ON -DCMAKE_BUILD_TYPE=Debug ..
-cmake --build .
-
-# 3. Run tests and generate HTML coverage report
-make coverage
-
-# 4. Open the report in your browser
-open coverage/index.html
-
-# Alternative: Generate text summary only
-make coverage-text
-```
-
-The coverage report will show:
-- **Line coverage**: Percentage of code lines executed by tests
-- **Function coverage**: Percentage of functions called by tests
-- **Branch coverage**: Percentage of conditional branches tested
-
-Coverage reports are filtered to show only project source code (`src/` and `include/`), excluding tests and dependencies.
-
-### Current Coverage Status
-
-As of the latest test run, the `miniflux_client.cpp` implementation has:
-- **85.0% line coverage** (398/468 executable lines)
-- **100.0% function coverage** (30/30 functions) ✅
-- **43.3% branch coverage** (1046/2416 branches)
-
-#### Coverage Highlights
-
-🎉 **All functions are now covered by tests!** The test suite includes:
-
-- **105 test cases** covering HTTP and HTTPS connections
-- **Mock server testing** for controlled API response testing
-- **HTTPS testing** with self-signed certificates and SSL/TLS validation
-- **Error handling tests** for various HTTP status codes (401, 404, 500, 503)
-- **Edge case coverage** including empty responses, large payloads, and malformed data
-
-#### Remaining Improvement Opportunities
-
-While function coverage is complete, there are still opportunities to improve line and branch coverage:
-
-- **Error paths**: Some error handling branches (SSL errors, connection timeouts) are not fully tested
-- **Edge cases**: Additional tests for unusual input combinations and boundary conditions
-- **Exception paths**: Some error recovery code paths remain untested
-
-The current coverage provides a solid foundation with all critical functionality tested through both unit tests and integration tests with a mock server.
 
 ## Code Formatting
 
@@ -269,7 +273,7 @@ find src -name "*.cpp" -exec clang-tidy {} -- -I./include -std=c++23 \;
 
 ## Project Structure
 
-```
+```bash
 miniflux_api/
 ├── CMakeLists.txt              # Main CMake configuration
 ├── README.md                   # Project documentation
@@ -336,6 +340,7 @@ int main() {
 ### Compiler Configuration
 
 The project is configured to use Clang from Homebrew. The CMakeLists.txt file sets:
+
 - C++23 standard (`-std=c++23`)
 - Warning flags: `-Wall -Wextra -Wpedantic`
 - Debug flags: `-g -O0`
@@ -352,6 +357,7 @@ cmake -DCMAKE_C_COMPILER=/opt/homebrew/opt/llvm/bin/clang \
 ### Code Style
 
 The project uses a clang-format configuration based on LLVM style with:
+
 - 4 spaces indentation
 - 100 character line limit
 - Left pointer/reference alignment
