@@ -20,7 +20,7 @@ On macOS, install the required tools using Homebrew:
 
 ```bash
 # Install LLVM (includes clang, clang-format, clang-tidy)
-brew install llvm cmake
+brew install llvm cmake google-benchmark gcovr
 
 # Add LLVM to your PATH (add to ~/.zshrc for persistence)
 export PATH="/opt/homebrew/opt/llvm/bin:$PATH"
@@ -218,34 +218,33 @@ See [benchmarks/README.md](benchmarks/README.md) for detailed documentation.
 ### Current benchmarks
 
 ```bash
-➜ ~/projects/miniflux_api/benchmarks git:(runtime_measurement) ✗ ./run_benchmarks.sh
+➜ ~/projects/miniflux_api/benchmarks git:(minor_refactoring) ✗ ./run_benchmarks.sh
 Running all benchmarks...
 Unable to determine clock rate from sysctl: hw.cpufrequency: No such file or directory
 This does not affect benchmark measurements, only the metadata output.
 ***WARNING*** Failed to set thread affinity. Estimated CPU frequency may be incorrect.
-2025-12-31T09:24:59+01:00
+2025-12-31T10:52:14+01:00
 Running ./miniflux_benchmarks
-Run on (10 X 23.9997 MHz CPU s)
+Run on (10 X 24 MHz CPU s)
 CPU Caches:
   L1 Data 64 KiB
   L1 Instruction 128 KiB
   L2 Unified 4096 KiB (x10)
-Load Average: 4.41, 3.96, 3.90
-***WARNING*** Library was built as DEBUG. Timings may be affected.
+Load Average: 4.10, 3.57, 3.76
 ---------------------------------------------------------------------------
 Benchmark                                 Time             CPU   Iterations
 ---------------------------------------------------------------------------
-BM_HealthCheck                         3691 ms         5.64 ms            1
-BM_GetCategories                       98.4 ms         4.76 ms          100
-BM_GetFeeds                             152 ms         26.5 ms           30
-BM_GetFeedCounters                      103 ms         6.31 ms          129
-BM_GetCurrentUser                      97.1 ms         5.45 ms          111
-BM_GetFeedEntriesVaryingSize/10         125 ms         10.3 ms           65
-BM_GetFeedEntriesVaryingSize/50         181 ms         23.6 ms           31
-BM_GetFeedEntriesVaryingSize/100        211 ms         36.9 ms           18
-BM_GetFeedEntriesVaryingSize/200        214 ms         43.2 ms           17
-BM_GetCategoryFeeds                     135 ms         10.2 ms           74
-BM_SequentialRequests                   354 ms         36.1 ms           10
+BM_HealthCheck                         4264 ms         5.59 ms            1
+BM_GetCategories                       97.8 ms         4.40 ms          100
+BM_GetFeeds                             125 ms         7.36 ms           88
+BM_GetFeedCounters                     99.4 ms         4.09 ms          100
+BM_GetCurrentUser                      97.8 ms         4.00 ms          100
+BM_GetFeedEntriesVaryingSize/10         119 ms         5.72 ms          124
+BM_GetFeedEntriesVaryingSize/50         154 ms         9.08 ms           72
+BM_GetFeedEntriesVaryingSize/100        177 ms         11.6 ms           60
+BM_GetFeedEntriesVaryingSize/200        191 ms         12.5 ms           56
+BM_GetCategoryFeeds                     132 ms         5.12 ms          100
+BM_SequentialRequests                   321 ms         15.8 ms           10
 ```
 
 ## Code Formatting
