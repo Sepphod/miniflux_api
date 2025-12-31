@@ -153,6 +153,39 @@ cmake -DENABLE_BENCHMARKING=ON -DCMAKE_BUILD_TYPE=Release ..
 
 See [benchmarks/README.md](benchmarks/README.md) for detailed documentation.
 
+#### Current benchmarks
+
+```bash
+➜ ~/projects/miniflux_api/benchmarks git:(runtime_measurement) ✗ ./run_benchmarks.sh
+Running all benchmarks...
+Unable to determine clock rate from sysctl: hw.cpufrequency: No such file or directory
+This does not affect benchmark measurements, only the metadata output.
+***WARNING*** Failed to set thread affinity. Estimated CPU frequency may be incorrect.
+2025-12-31T09:24:59+01:00
+Running ./miniflux_benchmarks
+Run on (10 X 23.9997 MHz CPU s)
+CPU Caches:
+  L1 Data 64 KiB
+  L1 Instruction 128 KiB
+  L2 Unified 4096 KiB (x10)
+Load Average: 4.41, 3.96, 3.90
+***WARNING*** Library was built as DEBUG. Timings may be affected.
+---------------------------------------------------------------------------
+Benchmark                                 Time             CPU   Iterations
+---------------------------------------------------------------------------
+BM_HealthCheck                         3691 ms         5.64 ms            1
+BM_GetCategories                       98.4 ms         4.76 ms          100
+BM_GetFeeds                             152 ms         26.5 ms           30
+BM_GetFeedCounters                      103 ms         6.31 ms          129
+BM_GetCurrentUser                      97.1 ms         5.45 ms          111
+BM_GetFeedEntriesVaryingSize/10         125 ms         10.3 ms           65
+BM_GetFeedEntriesVaryingSize/50         181 ms         23.6 ms           31
+BM_GetFeedEntriesVaryingSize/100        211 ms         36.9 ms           18
+BM_GetFeedEntriesVaryingSize/200        214 ms         43.2 ms           17
+BM_GetCategoryFeeds                     135 ms         10.2 ms           74
+BM_SequentialRequests                   354 ms         36.1 ms           10
+```
+
 ### Code Coverage
 
 Generate code coverage reports to see which lines are tested:
