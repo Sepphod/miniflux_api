@@ -305,20 +305,19 @@ void MinifluxClient::setupClient() noexcept(false) {
  * @param body Request body content
  * @return Configured HTTP request object
  */
-MinifluxClient::HttpRequest MinifluxClient::buildHttpRequest(HttpVerb method,
-                                                             const std::string& path,
-                                                             const std::string& body) {
-    HttpRequest req{method, path, 11};
+MinifluxClient::HttpRequest MinifluxClient::buildHttpRequest(HttpVerb method, PathRef path,
+                                                             BodyRef body) {
+    HttpRequest req{method, path(), 11};
     req.set(http::field::host, host_);
     req.set(http::field::user_agent, "miniflux-tui/1.0 (Boost.Beast)");
     req.set("X-Auth-Token", api_key_);
     req.set(http::field::content_type, "application/json");
     req.set(http::field::accept, "application/json");
 
-    if (!body.empty()) {
-        req.body() = body;
+    if (!body().empty()) {
+        req.body() = body();
         req.prepare_payload();
-        LOG_DEBUG << "Request body: " << body;
+        LOG_DEBUG << "Request body: " << body();
     }
 
     LOG_DEBUG << "Request Headers:";
@@ -554,7 +553,7 @@ Result<nlohmann::json> MinifluxClient::makeRequest(const std::string& method,
         }
 
         // Build and execute HTTP request
-        auto req = buildHttpRequest(http_method_opt.value(), path, body);
+        auto req = buildHttpRequest(http_method_opt.value(), PathRef{path}, BodyRef{body});
         auto res_result =
             is_https_ ? executeHttpsRequest(req, results) : executeHttpRequest(req, results);
 
