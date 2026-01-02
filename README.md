@@ -321,15 +321,93 @@ miniflux_api/
 
 ## Usage
 
+### Basic Example
+
+The project includes an interactive terminal client that demonstrates the API's capabilities. To use it:
+
+1. **Build the example:**
+
+   ```bash
+   cd build
+   make basic_example
+   ```
+
+2. **Configure your Miniflux server:**
+
+   **Option 1 - Create a config.json file:**
+
+   ```json
+   {
+     "server": {
+       "url": "https://your-miniflux-server.com",
+       "api_key": "your-api-key-here"
+      },
+      "preferences": {
+        "refresh_interval": 300,
+        "max_concurrent_requests": 5
+      }
+   }
+   ```
+
+   Place this file in the same directory where you'll run the example.
+
+   **Option 2 - Use environment variables:**
+
+   ```bash
+   export MINIFLUX_URL="https://your-server.com"
+   export MINIFLUX_API_KEY="your-api-key"
+   ```
+
+3. **Run the example:**
+
+   ```bash
+   ./basic_example
+   ```
+
+The basic example ([examples/basic_example.cpp](examples/basic_example.cpp)) provides:
+
+- Configuration loading from file or environment variables
+- Authentication verification
+- Interactive terminal UI powered by [`UIManager`](examples/include/ui_manager.hpp)
+- Real-time feed browsing and entry management
+
+![](./images/tui_example.jpg)
+
+#### Keyboard Shortcuts
+
+The interactive terminal UI supports the following keyboard shortcuts:
+
+| Key | Action |
+| --- | ------ |
+| `Tab` | Switch between panes (Categories → Feeds → Entries → Entry Detail) |
+| `↑` / `↓` | Navigate up/down in current pane |
+| `Enter` | Load entries for selected feed |
+| `Space` | Mark current entry as read |
+| `r` / `R` | Refresh all data |
+| `s` / `S` | Toggle star/bookmark on current entry |
+| `a` / `A` | Mark all entries as read |
+| `Page Up` | Scroll up in entry detail (10 lines) |
+| `Page Down` | Scroll down in entry detail (10 lines) |
+| `Home` | Jump to top of entry detail |
+| `q` / `Q` | Quit the application |
+
+**Note:** If you encounter SSL certificate issues with self-hosted instances, you can disable SSL verification by uncommenting the relevant line in [basic_example.cpp](examples/basic_example.cpp):
+
 ```cpp
-#include "miniflux_api/miniflux_api.hpp"
+client->disableSSLVerification();
+```
+
+### API Usage in Your Code
+
+```cpp
+#include "miniflux_client.hpp"
 #include <iostream>
 
 int main() {
-    miniflux_api::MinifluxApi api("https://miniflux.example.com", "your-api-token");
+    miniflux::MinifluxClient client("https://miniflux.example.com", "your-api-token");
     
 
-    std::cout << "Authenticated: " << (api.isAuthenticated() ? "Yes" : "No") << '\n';
+    std::cout << "Authenticated: " << (client.isAuthenticated() ? "Yes" : "No") << '\n';
     
     return 0;
 }
