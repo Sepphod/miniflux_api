@@ -102,6 +102,12 @@ struct InitialData {
     FeedCounters counters;
 };
 
+// Batch entries result for parallel fetching
+struct BatchEntriesResult {
+    std::int32_t feed_id;
+    EntriesResponse entries;
+};
+
 // Result types using C++23 std::expected
 template <typename T> using Result = std::expected<T, Error>;
 using PathRef = helper::NamedType<const std::string&, struct PathParameter>;
@@ -140,6 +146,9 @@ public:
 
     // Parallel request methods
     Result<InitialData> getInitialDataParallel();
+    Result<std::vector<BatchEntriesResult>>
+    getBatchFeedEntriesParallel(const std::vector<std::int32_t>& feed_ids,
+                                const std::string& status = "unread", std::int32_t limit = 100);
 
     // Health check
     Result<bool> healthCheck();

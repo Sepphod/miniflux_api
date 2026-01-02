@@ -264,3 +264,70 @@ make
 - [parallel_example.cpp](../examples/parallel_example.cpp) - Usage example
 - [miniflux_client.hpp](../include/miniflux_client.hpp) - API definition
 - [miniflux_client.cpp](../src/miniflux_client.cpp) - Implementation
+
+═══════════════════════════════════════════════════════════════
+✅ PARALLEL BATCH ENTRY FETCHING IMPLEMENTED (#2)
+═══════════════════════════════════════════════════════════════
+
+WHAT WAS ADDED:
+
+1. New Data Structure
+   • BatchEntriesResult - holds feed_id + EntriesResponse
+   
+2. New Method: getBatchFeedEntriesParallel()
+   • Fetches entries from multiple feeds concurrently
+   • Uses std::async for parallel execution
+   • Returns vector of BatchEntriesResult
+
+3. Benchmarks Added
+   • BM_BatchEntriesSequential - baseline (2, 3, 5 feeds)
+   • BM_BatchEntriesParallel - optimized (2, 3, 5 feeds)
+   • Compare sequential vs parallel batch fetching
+
+4. Demo Example
+   • batch_entries_example.cpp - interactive demonstration
+   • Shows real performance comparison
+   • Tests with your actual feeds
+
+USAGE EXAMPLE:
+
+```cpp
+// Get feed IDs (e.g., first 5 feeds)
+std::vector<std::int32_t> feed_ids = {1, 2, 3, 4, 5};
+
+// Fetch entries from all feeds in parallel
+auto result = client.getBatchFeedEntriesParallel(feed_ids, "unread", 10);
+
+if (result) {
+    for (const auto& batch : *result) {
+        std::cout << "Feed " << batch.feed_id 
+                  << ": " << batch.entries.entries.size() 
+                  << " entries\n";
+    }
+}
+```
+
+EXPECTED PERFORMANCE:
+   • 2 feeds: ~2x faster
+   • 5 feeds: ~5x faster
+   • N feeds: ~Nx faster (network-bound)
+
+TRY IT:
+
+1. Demo Example:
+   ./batch_entries_example
+   
+2. Benchmarks:
+   ./benchmarks/miniflux_benchmarks --benchmark_filter="BatchEntries"
+
+3. Compare all parallel methods:
+   ./benchmarks/miniflux_benchmarks --benchmark_filter="Parallel|Sequential"
+
+PROGRESS: 2 of 5 concurrency ideas implemented! ✅
+   ✅ #1: Parallel Initial Data (categories, feeds, counters)
+   ✅ #2: Parallel Batch Entry Fetching (multiple feeds)
+   ⭕ #3: Connection Pooling
+   ⭕ #4: Async I/O with Coroutines
+   ⭕ #5: Thread Pool
+
+═══════════════════════════════════════════════════════════════

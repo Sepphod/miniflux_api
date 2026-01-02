@@ -32,3 +32,15 @@ target_link_libraries(parallel_example
 set_target_properties(parallel_example PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
 )
+
+# Batch entries example
+add_executable(batch_entries_example batch_entries_example.cpp)
+
+target_link_libraries(batch_entries_example
+    PRIVATE 
+        miniflux_api
+)
+
+set_target_properties(batch_entries_example PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
+)

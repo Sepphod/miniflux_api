@@ -268,6 +268,84 @@ void BM_ParallelRequests(benchmark::State& state) {
 }
 BENCHMARK(BM_ParallelRequests)->Unit(benchmark::kMillisecond);
 
+/**
+ * @brief Benchmark: Sequential Batch Entry Fetching
+ *
+ * Fetches entries from multiple feeds sequentially (one after another).
+ * This represents the traditional approach without parallelization.
+ */
+void BM_BatchEntriesSequential(benchmark::State& state) {
+    SetupClient();
+
+    // Adjust these feed IDs based on your Miniflux setup
+    const std::vector<int32_t> feed_ids = {110, 111, 112, 113, 114};
+    const auto num_feeds = static_cast<int>(state.range(0));
+    const auto feeds_to_fetch = std::vector<int32_t>(
+        feed_ids.begin(),
+        feed_ids.begin() + std::min(num_feeds, static_cast<int>(feed_ids.size())));
+
+    for (auto _ : state) {
+        std::vector<miniflux::EntriesResponse> results;
+        bool failed = false;
+
+        for (const auto feed_id : feeds_to_fetch) {
+            auto result = g_client->getFeedEntries(feed_id, "unread", 10);
+            benchmark::DoNotOptimize(result);
+
+            if (!result) {
+                state.SkipWithError("Sequential batch fetch failed");
+                failed = true;
+                break;
+            }
+            results.push_back(*result);
+        }
+
+        if (failed) {
+            break;
+        }
+        benchmark::DoNotOptimize(results);
+    }
+}
+BENCHMARK(BM_BatchEntriesSequential)
+    ->Args({2}) // 2 feeds
+    ->Args({3}) // 3 feeds
+    ->Args({5}) // 5 feeds
+    ->Unit(benchmark::kMillisecond);
+
+/**
+ * @brief Benchmark: Parallel Batch Entry Fetching
+ *
+ * Fetches entries from multiple feeds in parallel using std::async.
+ * Compare with BM_BatchEntriesSequential to measure speedup.
+ *
+ * Expected speedup: ~Nx where N is the number of feeds (for network-bound ops).
+ */
+void BM_BatchEntriesParallel(benchmark::State& state) {
+    SetupClient();
+
+    // Adjust these feed IDs based on your Miniflux setup
+    const std::vector<int32_t> feed_ids = {110, 111, 112, 113, 114};
+    const auto num_feeds = static_cast<int>(state.range(0));
+    const auto feeds_to_fetch = std::vector<int32_t>(
+        feed_ids.begin(),
+        feed_ids.begin() + std::min(num_feeds, static_cast<int>(feed_ids.size())));
+
+    for (auto _ : state) {
+        auto result = g_client->getBatchFeedEntriesParallel(feeds_to_fetch, "unread", 10);
+        benchmark::DoNotOptimize(result);
+
+        if (!result) {
+            state.SkipWithError("Parallel batch fetch failed");
+            break;
+        }
+    }
+}
+BENCHMARK(BM_BatchEntriesParallel)
+    ->Args({2}) // 2 feeds
+    ->Args({3}) // 3 feeds
+    ->Args({5}) // 5 feeds
+    ->Unit(benchmark::kMillisecond);
+
 // The main() function is provided by benchmark::benchmark_main
 
 } // namespace
