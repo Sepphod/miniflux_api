@@ -54,7 +54,7 @@ void UIManager::refreshData() {
 
 void UIManager::loadEntriesForFeed(std::int32_t feed_id) {
     loading_ = true;
-    status_message_ = "Loading entries...";
+    status_message_ = "Loading entries (single feed)...";
     error_message_.clear();
     current_feed_id_ = feed_id;
 
@@ -71,7 +71,53 @@ void UIManager::loadEntriesForFeed(std::int32_t feed_id) {
     loading_ = false;
     status_message_ = std::format("Loaded {} entries", current_entries_.size());
 }
+void UIManager::loadEntriesForCategoryParallel(std::int32_t category_id) {
+    loading_ = true;
+    status_message_ = "Loading entries (parallel - all feeds)...";
+    error_message_.clear();
+    current_feed_id_ = 0; // Reset since we're loading from multiple feeds
 
+    // Get all feeds for this category
+    auto feeds = getFeedsForCategory(category_id);
+    if (feeds.empty()) {
+        error_message_ = "No feeds in this category";
+        loading_ = false;
+        return;
+    }
+
+    // Extract feed IDs
+    std::vector<std::int32_t> feed_ids;
+    feed_ids.reserve(feeds.size());
+    for (const auto& feed : feeds) {
+        feed_ids.push_back(feed.id);
+    }
+
+    // Fetch entries from all feeds in parallel
+    auto result = client_->getBatchFeedEntriesParallel(feed_ids, "unread", 100);
+    if (!result) {
+        error_message_ = result.error().message;
+        loading_ = false;
+        return;
+    }
+
+    // Combine all entries from all feeds
+    current_entries_.clear();
+    for (const auto& batch : *result) {
+        for (const auto& entry : batch.entries.entries) {
+            current_entries_.push_back(entry);
+        }
+    }
+
+    // Sort by published date (newest first)
+    std::sort(current_entries_.begin(), current_entries_.end(),
+              [](const Entry& a, const Entry& b) { return a.published_at > b.published_at; });
+
+    selected_entry_ = 0;
+    detail_scroll_offset_ = 0;
+    loading_ = false;
+    status_message_ = std::format("Loaded {} entries from {} feeds (parallel)",
+                                  current_entries_.size(), result->size());
+}
 void UIManager::markEntryAsRead(std::int32_t entry_id) {
     auto result = client_->updateEntries({entry_id}, "read");
     if (!result) {
@@ -225,9 +271,10 @@ Element UIManager::renderHeader() {
 
 Element UIManager::renderFooter() {
     auto help = hbox({text("[Tab] Switch Pane  ") | dim, text("[↑↓] Navigate  ") | dim,
-                      text("[Enter] Select  ") | dim, text("[Space] Mark Read  ") | dim,
-                      text("[s] Star  ") | dim, text("[a] Mark All Read  ") | dim,
-                      text("[r] Refresh  ") | dim, text("[q] Quit") | dim});
+                      text("[Enter] Select  ") | dim, text("[P] Parallel Load  ") | dim,
+                      text("[Space] Mark Read  ") | dim, text("[s] Star  ") | dim,
+                      text("[a] Mark All Read  ") | dim, text("[r] Refresh  ") | dim,
+                      text("[q] Quit") | dim});
 
     return vbox({separator(), help | center});
 }
@@ -718,6 +765,18 @@ Component UIManager::createMainComponent() {
                         loadEntriesForFeed(feeds[selected_feed_].id);
                         focus_pane_ = FocusPane::Entries;
                     }
+                }
+            }
+            return true;
+        }
+
+        // P - Load all entries from current category in parallel
+        if (event == Event::Character('P') || event == Event::Character('p')) {
+            if (focus_pane_ == FocusPane::Categories || focus_pane_ == FocusPane::Feeds) {
+                if (selected_category_ >= 0 &&
+                    selected_category_ < static_cast<int>(categories_.size())) {
+                    loadEntriesForCategoryParallel(categories_[selected_category_].id);
+                    focus_pane_ = FocusPane::Entries;
                 }
             }
             return true;
