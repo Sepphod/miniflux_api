@@ -147,9 +147,9 @@ Coverage reports are filtered to show only project source code (`src/` and `incl
 
 As of the latest test run, the `miniflux_client.cpp` implementation has:
 
-- **85.0% line coverage** (398/468 executable lines)
-- **100.0% function coverage** (30/30 functions) ✅
-- **43.3% branch coverage** (1046/2416 branches)
+- **84.0% line coverage** ((509 out of 606) executable lines)
+- **83,1% function coverage** (74 out of 89) ✅
+- **44,7% branch coverage** ((1240 out of 2771) branches)
 
 #### Coverage Highlights
 
