@@ -2,6 +2,7 @@
 
 #include <format>
 #include <regex>
+#include <string>
 #include <tuple>
 
 #include "logger.hpp"
@@ -357,8 +358,7 @@ Result<MinifluxClient::HttpResponse> MinifluxClient::executeHttpRequest(const Ht
  * @param res HTTP response for additional error context
  * @return Optional error if status indicates failure, nullopt if success
  */
-std::optional<Error> MinifluxClient::validateHttpStatus(std::int32_t status,
-                                                        const std::string& path,
+std::optional<Error> MinifluxClient::validateHttpStatus(std::int32_t status, PathRef path,
                                                         const HttpResponse& res) noexcept {
     if (status == kHttpUnauthorized) {
         LOG_ERROR << "Authentication failed (401)";
@@ -370,9 +370,9 @@ std::optional<Error> MinifluxClient::validateHttpStatus(std::int32_t status,
 
     if (status == kHttpNotFound) {
         LOG_ERROR << "Resource not found (404)";
-        LOG_ERROR << "- Path: " << path;
-        LOG_ERROR << "- Full URL: " << server_url_ << path;
-        return createError(ErrorCode::NotFound, std::format("Resource not found: {}", path),
+        LOG_ERROR << "- Path: " << path();
+        LOG_ERROR << "- Full URL: " << server_url_ << path();
+        return createError(ErrorCode::NotFound, std::format("Resource not found: {}", path()),
                            kHttpNotFound);
     }
 
@@ -479,11 +479,11 @@ Connection Timeout:
  * @param method HTTP method being used
  * @param path API endpoint path
  */
-void MinifluxClient::logRequestStart(const std::string& method, const std::string& path) const {
+void MinifluxClient::logRequestStart(const std::string& method, PathRef path) const {
     LOG_DEBUG << "===== NEW REQUEST =====";
     LOG_DEBUG << "Method: " << method;
-    LOG_DEBUG << "Path: " << path;
-    LOG_DEBUG << "Full URL: " << server_url_ << path;
+    LOG_DEBUG << "Path: " << path();
+    LOG_DEBUG << "Full URL: " << server_url_ << path();
 }
 
 /**
@@ -534,9 +534,8 @@ Error MinifluxClient::handleSystemError(const boost::system::system_error& e) co
  * @param body Request body for POST/PUT requests (empty for GET/DELETE)
  * @return Result containing JSON response or error details
  */
-Result<nlohmann::json> MinifluxClient::makeRequest(const std::string& method,
-                                                   const std::string& path,
-                                                   const std::string& body) {
+Result<nlohmann::json> MinifluxClient::makeRequest(const std::string& method, PathRef path,
+                                                   BodyRef body) {
     logRequestStart(method, path);
 
     try {
@@ -553,7 +552,7 @@ Result<nlohmann::json> MinifluxClient::makeRequest(const std::string& method,
         }
 
         // Build and execute HTTP request
-        auto req = buildHttpRequest(http_method_opt.value(), PathRef{path}, BodyRef{body});
+        auto req = buildHttpRequest(http_method_opt.value(), path, body);
         auto res_result =
             is_https_ ? executeHttpsRequest(req, results) : executeHttpRequest(req, results);
 
@@ -648,7 +647,8 @@ Result<bool> MinifluxClient::healthCheck() {
  * @return Result containing user JSON data or error
  */
 Result<nlohmann::json> MinifluxClient::getCurrentUser() {
-    return makeRequest("GET", "/v1/me");
+    std::string path = "/v1/me";
+    return makeRequest("GET", PathRef{path});
 }
 
 /**
@@ -709,7 +709,7 @@ Result<std::vector<Category>> MinifluxClient::getCategories(bool include_counts)
         path += "?counts=true";
     }
 
-    auto result = makeRequest("GET", path);
+    auto result = makeRequest("GET", PathRef{path});
     if (!result) {
         return std::unexpected(result.error());
     }
@@ -731,7 +731,8 @@ Result<std::vector<Category>> MinifluxClient::getCategories(bool include_counts)
  * @return Result containing vector of feeds or error
  */
 Result<std::vector<Feed>> MinifluxClient::getFeeds() {
-    auto result = makeRequest("GET", "/v1/feeds");
+    std::string path = "/v1/feeds";
+    auto result = makeRequest("GET", PathRef{path});
     if (!result) {
         return std::unexpected(result.error());
     }
@@ -755,7 +756,7 @@ Result<std::vector<Feed>> MinifluxClient::getFeeds() {
  */
 Result<std::vector<Feed>> MinifluxClient::getCategoryFeeds(std::int32_t category_id) {
     auto path = std::format("/v1/categories/{}/feeds", category_id);
-    auto result = makeRequest("GET", path);
+    auto result = makeRequest("GET", PathRef{path});
     if (!result) {
         return std::unexpected(result.error());
     }
@@ -778,7 +779,8 @@ Result<std::vector<Feed>> MinifluxClient::getCategoryFeeds(std::int32_t category
  * error
  */
 Result<FeedCounters> MinifluxClient::getFeedCounters() {
-    auto result = makeRequest("GET", "/v1/feeds/counters");
+    std::string path = "/v1/feeds/counters";
+    auto result = makeRequest("GET", PathRef{path});
     if (!result) {
         return std::unexpected(result.error());
     }
@@ -851,7 +853,7 @@ Result<EntriesResponse> MinifluxClient::getFeedEntries(std::int32_t feed_id,
     auto path = std::format("/v1/feeds/{}/entries?status={}&limit={}&order={}&direction={}",
                             feed_id, status, limit, order, direction);
 
-    auto result = makeRequest("GET", path);
+    auto result = makeRequest("GET", PathRef{path});
     if (!result) {
         return std::unexpected(result.error());
     }
@@ -885,7 +887,7 @@ Result<EntriesResponse> MinifluxClient::getFeedEntries(std::int32_t feed_id,
  */
 Result<Entry> MinifluxClient::getEntry(std::int32_t entry_id) {
     auto path = std::format("/v1/entries/{}", entry_id);
-    auto result = makeRequest("GET", path);
+    auto result = makeRequest("GET", PathRef{path});
     if (!result) {
         return std::unexpected(result.error());
     }
@@ -910,7 +912,8 @@ Result<void> MinifluxClient::updateEntries(const std::vector<std::int32_t>& entr
     body["entry_ids"] = entry_ids;
     body["status"] = status;
 
-    auto result = makeRequest("PUT", "/v1/entries", body.dump());
+    std::string path = "/v1/entries";
+    auto result = makeRequest("PUT", PathRef{path}, BodyRef{body.dump()});
     if (!result) {
         return std::unexpected(result.error());
     }
@@ -925,7 +928,7 @@ Result<void> MinifluxClient::updateEntries(const std::vector<std::int32_t>& entr
  */
 Result<void> MinifluxClient::toggleEntryBookmark(std::int32_t entry_id) {
     auto path = std::format("/v1/entries/{}/bookmark", entry_id);
-    auto result = makeRequest("PUT", path);
+    auto result = makeRequest("PUT", PathRef{path});
     if (!result) {
         return std::unexpected(result.error());
     }

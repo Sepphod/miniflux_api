@@ -165,8 +165,8 @@ private:
     std::unique_ptr<SslContext> ssl_ctx_;
 
     // Helper methods
-    Result<nlohmann::json> makeRequest(const std::string& method, const std::string& path,
-                                       const std::string& body = "");
+    Result<nlohmann::json> makeRequest(const std::string& method, PathRef path,
+                                       BodyRef body = BodyRef{""});
 
     void setupClient() noexcept(false);
     void parseUrl(const std::string& url) noexcept(false);
@@ -178,7 +178,7 @@ private:
 
     Result<HttpResponse> executeHttpRequest(const HttpRequest& req, const TcpResults& results);
 
-    std::optional<Error> validateHttpStatus(std::int32_t status, const std::string& path,
+    std::optional<Error> validateHttpStatus(std::int32_t status, PathRef path,
                                             const HttpResponse& res) noexcept;
 
     [[nodiscard]] static Result<nlohmann::json> parseJsonResponse(const HttpResponse& res);
@@ -186,7 +186,7 @@ private:
     [[nodiscard]] std::string generateTroubleshootingMessage(const BoostErrorCode& ec) const;
 
     // Logging helpers
-    void logRequestStart(const std::string& method, const std::string& path) const;
+    void logRequestStart(const std::string& method, PathRef path) const;
     static void logResponseReceived(const HttpResponse& res);
     [[nodiscard]] Error handleSystemError(const boost::system::system_error& e) const;
 
