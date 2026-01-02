@@ -5,6 +5,7 @@ A modern C++23 library for interacting with the Miniflux API.
 ## Features
 
 - 🚀 Modern C++23 standards
+- ⚡ Parallel request execution for improved performance
 - 🔧 CMake build system with flexible options
 - 🎨 clang-format for code formatting
 - ✅ clang-tidy for static analysis

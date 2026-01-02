@@ -1,3 +1,5 @@
+#include <chrono>
+#include <format>
 #include <iostream>
 #include <memory>
 
@@ -5,6 +7,8 @@
 #include "logger.hpp"
 #include "miniflux_client.hpp"
 #include "ui_manager.hpp"
+
+using namespace std::chrono;
 
 int main() {
     // Initialize logging system
@@ -14,6 +18,7 @@ int main() {
 
     std::cout << "╔════════════════════════════════════════╗" << '\n';
     std::cout << "║   Miniflux Terminal Client v1.0        ║" << '\n';
+    std::cout << "║   (with Parallel Request Loading)     ║" << '\n';
     std::cout << "╚════════════════════════════════════════╝" << '\n';
     std::cout << '\n';
 
@@ -60,6 +65,25 @@ int main() {
     auto& user = user_result.value();
     LOG_INFO << "Logged in as: " << user["username"].get<std::string>();
     std::cout << "✓ Logged in as: " << user["username"].get<std::string>() << '\n';
+
+    // Pre-load data using parallel requests for faster startup
+    std::cout << "\n⚡ Loading initial data (parallel)..." << '\n';
+    auto start = high_resolution_clock::now();
+
+    auto data_result = client->getInitialDataParallel();
+
+    auto end = high_resolution_clock::now();
+    auto duration_ms = duration_cast<milliseconds>(end - start).count();
+
+    if (!data_result) {
+        std::cerr << "❌ Failed to load data: " << data_result.error().message << '\n';
+        return 1;
+    }
+
+    std::cout << std::format("✓ Data loaded in {} ms\n", duration_ms);
+    std::cout << std::format("  • {} categories\n", data_result->categories.size());
+    std::cout << std::format("  • {} feeds\n", data_result->feeds.size());
+    std::cout << std::format("  • {} counters\n", data_result->counters.reads.size());
 
     std::cout << "\nStarting interactive UI..." << '\n';
     std::cout << "Press any key to continue..." << '\n';

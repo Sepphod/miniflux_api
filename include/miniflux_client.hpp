@@ -95,6 +95,13 @@ struct EntriesResponse {
     std::vector<Entry> entries;
 };
 
+// Bundled data structure for parallel requests
+struct InitialData {
+    std::vector<Category> categories;
+    std::vector<Feed> feeds;
+    FeedCounters counters;
+};
+
 // Result types using C++23 std::expected
 template <typename T> using Result = std::expected<T, Error>;
 using PathRef = helper::NamedType<const std::string&, struct PathParameter>;
@@ -130,6 +137,9 @@ public:
     Result<std::vector<Feed>> getCategoryFeeds(std::int32_t category_id);
 
     Result<FeedCounters> getFeedCounters();
+
+    // Parallel request methods
+    Result<InitialData> getInitialDataParallel();
 
     // Health check
     Result<bool> healthCheck();

@@ -20,3 +20,15 @@ target_link_libraries(basic_example
 set_target_properties(basic_example PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
 )
+
+# Parallel requests example
+add_executable(parallel_example parallel_example.cpp)
+
+target_link_libraries(parallel_example
+    PRIVATE 
+        miniflux_api
+)
+
+set_target_properties(parallel_example PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
+)
