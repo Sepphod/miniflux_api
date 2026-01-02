@@ -20,6 +20,8 @@
 #include <boost/beast/ssl.hpp>
 #include <boost/beast/version.hpp>
 
+#include "helper.hpp"
+
 namespace miniflux {
 // Error handling
 enum class ErrorCode : std::int8_t {
@@ -95,10 +97,13 @@ struct EntriesResponse {
 
 // Result types using C++23 std::expected
 template <typename T> using Result = std::expected<T, Error>;
+using PathRef = helper::NamedType<const std::string&, struct PathParameter>;
+using BodyRef = helper::NamedType<const std::string&, struct BodyParameter>;
 
 class MinifluxClient {
 public:
-    // Type aliases for cleaner method signatures
+    // Type aliases for cleaner
+    // method signatures
     using HttpRequest = boost::beast::http::request<boost::beast::http::string_body>;
     using HttpResponse = boost::beast::http::response<boost::beast::http::string_body>;
     using HttpVerb = boost::beast::http::verb;
@@ -160,20 +165,20 @@ private:
     std::unique_ptr<SslContext> ssl_ctx_;
 
     // Helper methods
-    Result<nlohmann::json> makeRequest(const std::string& method, const std::string& path,
-                                       const std::string& body = "");
+    Result<nlohmann::json> makeRequest(const std::string& method, PathRef path,
+                                       BodyRef body = BodyRef{""});
 
     void setupClient() noexcept(false);
     void parseUrl(const std::string& url) noexcept(false);
 
     // Request execution helpers
-    HttpRequest buildHttpRequest(HttpVerb method, const std::string& path, const std::string& body);
+    HttpRequest buildHttpRequest(HttpVerb method, PathRef path, BodyRef body);
 
     Result<HttpResponse> executeHttpsRequest(const HttpRequest& req, const TcpResults& results);
 
     Result<HttpResponse> executeHttpRequest(const HttpRequest& req, const TcpResults& results);
 
-    std::optional<Error> validateHttpStatus(std::int32_t status, const std::string& path,
+    std::optional<Error> validateHttpStatus(std::int32_t status, PathRef path,
                                             const HttpResponse& res) noexcept;
 
     [[nodiscard]] static Result<nlohmann::json> parseJsonResponse(const HttpResponse& res);
@@ -181,7 +186,7 @@ private:
     [[nodiscard]] std::string generateTroubleshootingMessage(const BoostErrorCode& ec) const;
 
     // Logging helpers
-    void logRequestStart(const std::string& method, const std::string& path) const;
+    void logRequestStart(const std::string& method, PathRef path) const;
     static void logResponseReceived(const HttpResponse& res);
     [[nodiscard]] Error handleSystemError(const boost::system::system_error& e) const;
 
