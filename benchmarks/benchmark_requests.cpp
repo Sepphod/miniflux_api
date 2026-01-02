@@ -244,6 +244,30 @@ void BM_SequentialRequests(benchmark::State& state) {
 }
 BENCHMARK(BM_SequentialRequests)->Unit(benchmark::kMillisecond);
 
+/**
+ * @brief Benchmark: Parallel Requests
+ *
+ * Fetches categories, feeds, and counters in parallel using std::async.
+ * Compare this with BM_SequentialRequests to measure the speedup from
+ * concurrent execution.
+ *
+ * Expected speedup: ~2-3x for network-bound operations.
+ */
+void BM_ParallelRequests(benchmark::State& state) {
+    SetupClient();
+
+    for (auto _ : state) {
+        auto result = g_client->getInitialDataParallel();
+        benchmark::DoNotOptimize(result);
+
+        if (!result) {
+            state.SkipWithError("Parallel request failed");
+            break;
+        }
+    }
+}
+BENCHMARK(BM_ParallelRequests)->Unit(benchmark::kMillisecond);
+
 // The main() function is provided by benchmark::benchmark_main
 
 } // namespace

@@ -1,6 +1,7 @@
 #include "miniflux_client.hpp"
 
 #include <format>
+#include <future>
 #include <regex>
 #include <string>
 #include <tuple>
@@ -934,6 +935,57 @@ Result<void> MinifluxClient::toggleEntryBookmark(std::int32_t entry_id) {
     }
 
     return {};
+}
+
+/**
+ * @brief Fetches initial dashboard data (categories, feeds, counters) in parallel
+ * @return Result containing InitialData with all three datasets or error from first failure
+ *
+ * This method launches three concurrent requests using std::async to fetch:
+ * - All categories
+ * - All feeds
+ * - Feed counters
+ *
+ * The requests execute in parallel, reducing total latency compared to sequential requests.
+ * If any request fails, the error is propagated in the result.
+ */
+Result<InitialData> MinifluxClient::getInitialDataParallel() {
+    LOG_DEBUG << "Fetching initial data in parallel (categories, feeds, counters)";
+
+    // Launch async tasks for each request
+    auto future_categories = std::async(std::launch::async, [this]() { return getCategories(); });
+
+    auto future_feeds = std::async(std::launch::async, [this]() { return getFeeds(); });
+
+    auto future_counters = std::async(std::launch::async, [this]() { return getFeedCounters(); });
+
+    // Wait for all results
+    auto categories_result = future_categories.get();
+    auto feeds_result = future_feeds.get();
+    auto counters_result = future_counters.get();
+
+    // Check for errors and return first one encountered
+    if (!categories_result) {
+        LOG_ERROR << "Failed to fetch categories: " << categories_result.error().message;
+        return std::unexpected(categories_result.error());
+    }
+
+    if (!feeds_result) {
+        LOG_ERROR << "Failed to fetch feeds: " << feeds_result.error().message;
+        return std::unexpected(feeds_result.error());
+    }
+
+    if (!counters_result) {
+        LOG_ERROR << "Failed to fetch counters: " << counters_result.error().message;
+        return std::unexpected(counters_result.error());
+    }
+
+    LOG_DEBUG << "Parallel fetch completed successfully";
+
+    // Return bundled data
+    return InitialData{.categories = std::move(*categories_result),
+                       .feeds = std::move(*feeds_result),
+                       .counters = std::move(*counters_result)};
 }
 
 } // namespace miniflux
