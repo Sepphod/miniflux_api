@@ -6,7 +6,7 @@ cmake_minimum_required(VERSION 3.25)
 set(CMAKE_C_COMPILER "/opt/homebrew/opt/llvm/bin/clang")
 set(CMAKE_CXX_COMPILER "/opt/homebrew/opt/llvm/bin/clang++")
 
-project(miniflux_api VERSION 0.1.0 LANGUAGES CXX)
+project(miniflux_api VERSION 0.2.0 LANGUAGES CXX)
 
 # Use Boost's native config files instead of FindBoost module
 if(POLICY CMP0167)

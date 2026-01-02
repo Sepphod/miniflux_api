@@ -218,33 +218,32 @@ See [benchmarks/README.md](benchmarks/README.md) for detailed documentation.
 ### Current benchmarks
 
 ```bash
-➜ ~/projects/miniflux_api/benchmarks git:(minor_refactoring) ✗ ./run_benchmarks.sh
 Running all benchmarks...
 Unable to determine clock rate from sysctl: hw.cpufrequency: No such file or directory
 This does not affect benchmark measurements, only the metadata output.
 ***WARNING*** Failed to set thread affinity. Estimated CPU frequency may be incorrect.
-2025-12-31T10:52:14+01:00
+2026-01-02T18:24:56+01:00
 Running ./miniflux_benchmarks
 Run on (10 X 24 MHz CPU s)
 CPU Caches:
   L1 Data 64 KiB
   L1 Instruction 128 KiB
   L2 Unified 4096 KiB (x10)
-Load Average: 4.10, 3.57, 3.76
+Load Average: 6.26, 4.09, 3.90
 ---------------------------------------------------------------------------
 Benchmark                                 Time             CPU   Iterations
 ---------------------------------------------------------------------------
-BM_HealthCheck                         4264 ms         5.59 ms            1
-BM_GetCategories                       97.8 ms         4.40 ms          100
-BM_GetFeeds                             125 ms         7.36 ms           88
-BM_GetFeedCounters                     99.4 ms         4.09 ms          100
-BM_GetCurrentUser                      97.8 ms         4.00 ms          100
-BM_GetFeedEntriesVaryingSize/10         119 ms         5.72 ms          124
-BM_GetFeedEntriesVaryingSize/50         154 ms         9.08 ms           72
-BM_GetFeedEntriesVaryingSize/100        177 ms         11.6 ms           60
-BM_GetFeedEntriesVaryingSize/200        191 ms         12.5 ms           56
-BM_GetCategoryFeeds                     132 ms         5.12 ms          100
-BM_SequentialRequests                   321 ms         15.8 ms           10
+BM_HealthCheck                         3692 ms         6.70 ms            1
+BM_GetCategories                        103 ms         4.35 ms          100
+BM_GetFeeds                             125 ms         6.75 ms           98
+BM_GetFeedCounters                      101 ms         3.81 ms          100
+BM_GetCurrentUser                      95.4 ms         4.02 ms          100
+BM_GetFeedEntriesVaryingSize/10         119 ms         5.44 ms          124
+BM_GetFeedEntriesVaryingSize/50         156 ms         8.69 ms           71
+BM_GetFeedEntriesVaryingSize/100        177 ms         14.0 ms           50
+BM_GetFeedEntriesVaryingSize/200        196 ms         16.9 ms           42
+BM_GetCategoryFeeds                     125 ms         5.47 ms          135
+BM_SequentialRequests                   327 ms         15.8 ms           10
 ```
 
 ## Code Formatting
