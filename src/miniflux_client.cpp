@@ -988,4 +988,59 @@ Result<InitialData> MinifluxClient::getInitialDataParallel() {
                        .counters = std::move(*counters_result)};
 }
 
+/**
+ * @brief Fetches entries from multiple feeds in parallel
+ * @param feed_ids Vector of feed IDs to fetch entries from
+ * @param status Entry status filter ("unread", "read", "removed")
+ * @param limit Maximum number of entries per feed
+ * @return Result containing vector of BatchEntriesResult or error from first failure
+ *
+ * This method launches concurrent requests for each feed, significantly reducing
+ * total latency when loading entries from multiple feeds. Each feed is fetched
+ * in a separate thread using std::async.
+ *
+ * Example: Loading entries from 5 feeds sequentially might take 500ms (5 * 100ms),
+ * but parallel execution would take ~100ms (the time of the slowest request).
+ */
+Result<std::vector<BatchEntriesResult>>
+MinifluxClient::getBatchFeedEntriesParallel(const std::vector<std::int32_t>& feed_ids,
+                                            const std::string& status, std::int32_t limit) {
+    if (feed_ids.empty()) {
+        return std::vector<BatchEntriesResult>{};
+    }
+
+    LOG_DEBUG << std::format("Fetching entries from {} feeds in parallel", feed_ids.size());
+
+    // Launch async tasks for each feed
+    std::vector<std::future<std::pair<std::int32_t, Result<EntriesResponse>>>> futures;
+    futures.reserve(feed_ids.size());
+
+    for (const auto feed_id : feed_ids) {
+        futures.push_back(std::async(std::launch::async, [this, feed_id, &status, limit]() {
+            return std::make_pair(feed_id, getFeedEntries(feed_id, status, limit));
+        }));
+    }
+
+    // Collect all results
+    std::vector<BatchEntriesResult> results;
+    results.reserve(feed_ids.size());
+
+    for (auto& future : futures) {
+        auto [feed_id, result] = future.get();
+
+        if (!result) {
+            LOG_ERROR << std::format("Failed to fetch entries for feed {}: {}", feed_id,
+                                     result.error().message);
+            return std::unexpected(result.error());
+        }
+
+        results.push_back(BatchEntriesResult{.feed_id = feed_id, .entries = std::move(*result)});
+    }
+
+    LOG_DEBUG << std::format("Parallel batch fetch completed successfully for {} feeds",
+                             results.size());
+
+    return results;
+}
+
 } // namespace miniflux

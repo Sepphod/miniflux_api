@@ -638,3 +638,238 @@ TEST_F(MinifluxClientMockTest, HealthCheckHandlesServiceUnavailable) {
     ASSERT_FALSE(result.has_value());
     EXPECT_EQ(result.error().code, miniflux::ErrorCode::ServerError);
 }
+// ============================================================================
+// getInitialDataParallel() Tests
+// ============================================================================
+
+TEST_F(MinifluxClientMockTest, GetInitialDataParallelReturnsAllData) {
+    int request_count = 0;
+    server_->onRequest([&request_count](const auto& req) {
+        request_count++;
+
+        if (req.target().starts_with("/v1/categories")) {
+            return MockServer::MockResponse{
+                .status = 200,
+                .body = R"([{"id": 1, "user_id": 100, "title": "Tech", "hide_globally": false, 
+                            "feed_count": 2, "total_unread": 5}])"};
+        }
+        // Check /v1/feeds/counters BEFORE /v1/feeds to avoid wrong match
+        if (req.target().starts_with("/v1/feeds/counters")) {
+            return MockServer::MockResponse{.status = 200,
+                                            .body = R"({"reads": {"1": 10}, "unreads": {"1": 5}})"};
+        }
+        if (req.target().starts_with("/v1/feeds")) {
+            return MockServer::MockResponse{
+                .status = 200,
+                .body =
+                    R"([{"id": 1, "user_id": 100, "title": "Feed1", "site_url": "http://test.com",
+                            "feed_url": "http://test.com/feed", "checked_at": "2024-01-01T00:00:00Z",
+                            "parsing_error_count": 0, "disabled": false,
+                            "category": {"id": 1, "user_id": 100, "title": "Tech", "hide_globally": false,
+                                        "feed_count": 1, "total_unread": 0}}])"};
+        }
+
+        return MockServer::MockResponse{.status = 404, .body = "Not Found"};
+    });
+
+    MinifluxClient client(server_->getUrl(), "test_key");
+    auto result = client.getInitialDataParallel();
+
+    ASSERT_TRUE(result.has_value()) << result.error().message;
+    EXPECT_EQ(result->categories.size(), 1);
+    EXPECT_EQ(result->feeds.size(), 1);
+    EXPECT_EQ(result->counters.reads.size(), 1);
+    EXPECT_EQ(result->counters.unreads.size(), 1);
+    EXPECT_EQ(request_count, 3); // Should make 3 requests
+}
+
+TEST_F(MinifluxClientMockTest, GetInitialDataParallelHandlesCategoriesError) {
+    server_->onRequest([](const auto& req) {
+        if (req.target().starts_with("/v1/categories")) {
+            return MockServer::MockResponse{.status = 500, .body = "Server Error"};
+        }
+        return MockServer::MockResponse{.status = 200, .body = "[]"};
+    });
+
+    MinifluxClient client(server_->getUrl(), "test_key");
+    auto result = client.getInitialDataParallel();
+
+    ASSERT_FALSE(result.has_value());
+    EXPECT_EQ(result.error().code, miniflux::ErrorCode::ServerError);
+}
+
+TEST_F(MinifluxClientMockTest, GetInitialDataParallelHandlesFeedsError) {
+    server_->onRequest([](const auto& req) {
+        if (req.target().starts_with("/v1/feeds") &&
+            !req.target().starts_with("/v1/feeds/counters")) {
+            return MockServer::MockResponse{.status = 401, .body = "Unauthorized"};
+        }
+        if (req.target().starts_with("/v1/categories")) {
+            return MockServer::MockResponse{.status = 200, .body = "[]"};
+        }
+        return MockServer::MockResponse{.status = 200, .body = R"({"reads": {}, "unreads": {}})"};
+    });
+
+    MinifluxClient client(server_->getUrl(), "test_key");
+    auto result = client.getInitialDataParallel();
+
+    ASSERT_FALSE(result.has_value());
+    EXPECT_EQ(result.error().code, miniflux::ErrorCode::AuthenticationError);
+}
+
+TEST_F(MinifluxClientMockTest, GetInitialDataParallelHandlesCountersError) {
+    server_->onRequest([](const auto& req) {
+        if (req.target().starts_with("/v1/feeds/counters")) {
+            return MockServer::MockResponse{.status = 404, .body = "Not Found"};
+        }
+        if (req.target().starts_with("/v1/categories")) {
+            return MockServer::MockResponse{.status = 200, .body = "[]"};
+        }
+        return MockServer::MockResponse{.status = 200, .body = "[]"};
+    });
+
+    MinifluxClient client(server_->getUrl(), "test_key");
+    auto result = client.getInitialDataParallel();
+
+    ASSERT_FALSE(result.has_value());
+    EXPECT_EQ(result.error().code, miniflux::ErrorCode::NotFound);
+}
+
+// ============================================================================
+// getBatchFeedEntriesParallel() Tests
+// ============================================================================
+
+TEST_F(MinifluxClientMockTest, GetBatchFeedEntriesParallelReturnsMultipleFeeds) {
+    int request_count = 0;
+    server_->onRequest([&request_count](const auto& req) {
+        request_count++;
+
+        std::string target(req.target());
+        if (target.find("/v1/feeds/1/entries") != std::string::npos) {
+            return MockServer::MockResponse{.status = 200, .body = R"({
+                    "total": 1,
+                    "entries": [{
+                        "id": 101, "user_id": 100, "feed_id": 1,
+                        "title": "Entry from Feed 1", "url": "http://test1.com",
+                        "author": "Author1", "content": "Content1",
+                        "published_at": "2024-01-01T00:00:00Z",
+                        "created_at": "2024-01-01T00:00:00Z",
+                        "status": "unread", "starred": false, "reading_time": 5,
+                        "feed": {"id": 1, "user_id": 100, "title": "Feed1", "site_url": "http://test1.com",
+                                "feed_url": "http://test1.com/feed", "checked_at": "2024-01-01T00:00:00Z",
+                                "parsing_error_count": 0, "disabled": false,
+                                "category": {"id": 1, "user_id": 100, "title": "Tech", "hide_globally": false,
+                                            "feed_count": 1, "total_unread": 0}}
+                    }]
+                })"};
+        }
+        if (target.find("/v1/feeds/2/entries") != std::string::npos) {
+            return MockServer::MockResponse{.status = 200, .body = R"({
+                    "total": 1,
+                    "entries": [{
+                        "id": 201, "user_id": 100, "feed_id": 2,
+                        "title": "Entry from Feed 2", "url": "http://test2.com",
+                        "author": "Author2", "content": "Content2",
+                        "published_at": "2024-01-02T00:00:00Z",
+                        "created_at": "2024-01-02T00:00:00Z",
+                        "status": "unread", "starred": false, "reading_time": 3,
+                        "feed": {"id": 2, "user_id": 100, "title": "Feed2", "site_url": "http://test2.com",
+                                "feed_url": "http://test2.com/feed", "checked_at": "2024-01-01T00:00:00Z",
+                                "parsing_error_count": 0, "disabled": false,
+                                "category": {"id": 1, "user_id": 100, "title": "Tech", "hide_globally": false,
+                                            "feed_count": 1, "total_unread": 0}}
+                    }]
+                })"};
+        }
+
+        return MockServer::MockResponse{.status = 404, .body = "Not Found"};
+    });
+
+    MinifluxClient client(server_->getUrl(), "test_key");
+    std::vector<std::int32_t> feed_ids = {1, 2};
+    auto result = client.getBatchFeedEntriesParallel(feed_ids, "unread", 10);
+
+    ASSERT_TRUE(result.has_value()) << result.error().message;
+    EXPECT_EQ(result->size(), 2);
+    EXPECT_EQ(request_count, 2); // Should make 2 parallel requests
+
+    // Verify feed IDs are correct
+    EXPECT_EQ((*result)[0].feed_id, 1);
+    EXPECT_EQ((*result)[1].feed_id, 2);
+
+    // Verify entries
+    EXPECT_EQ((*result)[0].entries.entries.size(), 1);
+    EXPECT_EQ((*result)[1].entries.entries.size(), 1);
+    EXPECT_EQ((*result)[0].entries.entries[0].title, "Entry from Feed 1");
+    EXPECT_EQ((*result)[1].entries.entries[0].title, "Entry from Feed 2");
+}
+
+TEST_F(MinifluxClientMockTest, GetBatchFeedEntriesParallelHandlesEmptyFeedList) {
+    MinifluxClient client(server_->getUrl(), "test_key");
+    std::vector<std::int32_t> feed_ids;
+    auto result = client.getBatchFeedEntriesParallel(feed_ids);
+
+    ASSERT_TRUE(result.has_value());
+    EXPECT_EQ(result->size(), 0);
+}
+
+TEST_F(MinifluxClientMockTest, GetBatchFeedEntriesParallelHandlesSingleFeedError) {
+    server_->onRequest([](const auto& req) {
+        std::string target(req.target());
+        if (target.find("/v1/feeds/1/entries") != std::string::npos) {
+            return MockServer::MockResponse{.status = 404, .body = "Feed not found"};
+        }
+        return MockServer::MockResponse{.status = 200, .body = R"({"total": 0, "entries": []})"};
+    });
+
+    MinifluxClient client(server_->getUrl(), "test_key");
+    std::vector<std::int32_t> feed_ids = {1, 2};
+    auto result = client.getBatchFeedEntriesParallel(feed_ids);
+
+    ASSERT_FALSE(result.has_value());
+    EXPECT_EQ(result.error().code, miniflux::ErrorCode::NotFound);
+}
+
+TEST_F(MinifluxClientMockTest, GetBatchFeedEntriesParallelWithMultipleFeeds) {
+    server_->onRequest([](const auto& req) {
+        std::string target(req.target());
+        // Return success for all feed requests
+        return MockServer::MockResponse{.status = 200, .body = R"({
+                "total": 0,
+                "entries": []
+            })"};
+    });
+
+    MinifluxClient client(server_->getUrl(), "test_key");
+    std::vector<std::int32_t> feed_ids = {1, 2, 3, 4, 5};
+    auto result = client.getBatchFeedEntriesParallel(feed_ids, "read", 50);
+
+    ASSERT_TRUE(result.has_value());
+    EXPECT_EQ(result->size(), 5);
+
+    // Verify all feed IDs are present
+    for (size_t i = 0; i < 5; ++i) {
+        EXPECT_EQ((*result)[i].feed_id, feed_ids[i]);
+    }
+}
+
+TEST_F(MinifluxClientMockTest, GetBatchFeedEntriesParallelUsesCorrectParameters) {
+    bool params_correct = false;
+    server_->onRequest([&params_correct](const auto& req) {
+        std::string target(req.target());
+        // Check that status, limit, order, and direction parameters are passed
+        if (target.find("status=read") != std::string::npos &&
+            target.find("limit=25") != std::string::npos) {
+            params_correct = true;
+        }
+
+        return MockServer::MockResponse{.status = 200, .body = R"({"total": 0, "entries": []})"};
+    });
+
+    MinifluxClient client(server_->getUrl(), "test_key");
+    std::vector<std::int32_t> feed_ids = {1};
+    auto result = client.getBatchFeedEntriesParallel(feed_ids, "read", 25);
+
+    ASSERT_TRUE(result.has_value());
+    EXPECT_TRUE(params_correct) << "Parameters not passed correctly to getFeedEntries";
+}

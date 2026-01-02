@@ -49,6 +49,7 @@ private:
     void loadData();
     void refreshData();
     void loadEntriesForFeed(std::int32_t feed_id);
+    void loadEntriesForCategoryParallel(std::int32_t category_id);
     void markEntryAsRead(std::int32_t entry_id);
     void markCurrentEntryAsReadIfNeeded();
     void markAllAsRead();
