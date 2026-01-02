@@ -371,7 +371,7 @@ The basic example ([examples/basic_example.cpp](examples/basic_example.cpp)) pro
 - Interactive terminal UI powered by [`UIManager`](examples/include/ui_manager.hpp)
 - Real-time feed browsing and entry management
 
-![](./images/tui_example.jpg)
+![tui_example](./images/tui_example.jpg)
 
 #### Keyboard Shortcuts
 

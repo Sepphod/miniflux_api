@@ -9,16 +9,19 @@ This document describes the implementation of parallel request execution in the 
 ### Core Feature: `getInitialDataParallel()`
 
 Located in `miniflux_client.cpp`, this method fetches three independent datasets concurrently:
+
 - Categories
 - Feeds  
 - Feed counters
 
 **Method Signature:**
+
 ```cpp
 Result<InitialData> MinifluxClient::getInitialDataParallel();
 ```
 
 **How It Works:**
+
 1. Launches three `std::async` tasks with `std::launch::async` policy
 2. Each task executes independently on a separate thread
 3. Waits for all results using `future.get()`
@@ -27,6 +30,7 @@ Result<InitialData> MinifluxClient::getInitialDataParallel();
 ### Data Structure
 
 New `InitialData` struct bundles results:
+
 ```cpp
 struct InitialData {
     std::vector<Category> categories;
@@ -38,6 +42,7 @@ struct InitialData {
 ## Performance Benefits
 
 ### Expected Speedup
+
 - **Network-bound operations:** ~2-3x faster
 - **High latency networks:** Greater benefits
 - **Low latency/fast servers:** Smaller but still noticeable gains
@@ -45,13 +50,15 @@ struct InitialData {
 ### Benchmark Results
 
 Run benchmarks to measure actual performance:
+
 ```bash
 cd build
 ./miniflux_benchmarks --benchmark_filter="Sequential|Parallel"
 ```
 
 Example output:
-```
+
+```bash
 BM_SequentialRequests    450 ms
 BM_ParallelRequests      180 ms   (2.5x speedup)
 ```
@@ -59,12 +66,14 @@ BM_ParallelRequests      180 ms   (2.5x speedup)
 ### Real-World Example
 
 The `parallel_example` demonstrates the performance difference:
+
 ```bash
 ./parallel_example
 ```
 
 Expected output:
-```
+
+```bash
 🔄 Test 1: Sequential Requests
    ✅ Sequential completed in 450 ms
 
@@ -95,6 +104,7 @@ Expected output:
 ### Error Handling
 
 The method returns the **first error encountered**:
+
 ```cpp
 if (!categories_result) {
     return std::unexpected(categories_result.error());
@@ -106,6 +116,7 @@ All three requests execute fully even if one fails (futures are blocking), but o
 ## Usage Examples
 
 ### Basic Usage
+
 ```cpp
 MinifluxClient client(server_url, api_key);
 
@@ -119,6 +130,7 @@ if (result) {
 ```
 
 ### Dashboard Loading Pattern
+
 ```cpp
 // Perfect for application startup
 auto data = client.getInitialDataParallel();
@@ -157,7 +169,9 @@ Two benchmarks measure the difference:
 ## Future Enhancements
 
 ### 1. Batch Entry Processing
+
 Fetch entries from multiple feeds concurrently:
+
 ```cpp
 Result<std::vector<EntriesResponse>> getBatchFeedEntries(
     const std::vector<int32_t>& feed_ids
@@ -165,19 +179,25 @@ Result<std::vector<EntriesResponse>> getBatchFeedEntries(
 ```
 
 ### 2. Connection Pooling
+
 Maintain persistent connections across requests:
+
 - Reduce SSL handshake overhead
 - Better resource utilization
 - Worker thread pattern
 
 ### 3. Async I/O with Coroutines
+
 Replace `std::async` with Boost.Asio async operations:
+
 - Lower overhead than threads
 - Better scalability
 - C++20 coroutine support
 
 ### 4. Thread Pool
+
 Control maximum concurrent threads:
+
 ```cpp
 ThreadPool pool(4);  // Limit to 4 threads
 auto result = pool.submit([&]() { 
@@ -190,12 +210,14 @@ auto result = pool.submit([&]() {
 ### When to Use Parallel Requests
 
 ✅ **Good use cases:**
+
 - Application startup/dashboard loading
 - Batch operations on independent resources
 - High-latency network connections
 - Multiple unrelated API calls
 
 ❌ **Not beneficial for:**
+
 - Single requests
 - Dependent operations (need sequential results)
 - Very fast local servers
@@ -206,25 +228,32 @@ auto result = pool.submit([&]() {
 Current implementation: **3 threads** (categories, feeds, counters)
 
 For custom implementations:
+
 - **Network-bound:** Up to 10-20 threads beneficial
 - **CPU-bound:** Limit to `std::thread::hardware_concurrency()`
 
 ## Testing
 
 ### Unit Tests
+
 Mock server tests verify thread safety:
+
 ```bash
 ./miniflux_tests --gtest_filter="*Parallel*"
 ```
 
 ### Integration Tests
+
 Test against real Miniflux server:
+
 ```bash
 ./parallel_example
 ```
 
 ### Benchmark Suite
+
 Measure actual performance gains:
+
 ```bash
 ./miniflux_benchmarks
 ```
@@ -253,6 +282,7 @@ Measure actual performance gains:
 ## Build Requirements
 
 Enable benchmarking to test parallel implementation:
+
 ```bash
 cmake -DENABLE_BENCHMARKING=ON -DCMAKE_BUILD_TYPE=Release ..
 make
@@ -273,7 +303,7 @@ WHAT WAS ADDED:
 
 1. New Data Structure
    • BatchEntriesResult - holds feed_id + EntriesResponse
-   
+
 2. New Method: getBatchFeedEntriesParallel()
    • Fetches entries from multiple feeds concurrently
    • Uses std::async for parallel execution
@@ -316,7 +346,7 @@ TRY IT:
 
 1. Demo Example:
    ./batch_entries_example
-   
+
 2. Benchmarks:
    ./benchmarks/miniflux_benchmarks --benchmark_filter="BatchEntries"
 

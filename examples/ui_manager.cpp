@@ -109,8 +109,7 @@ void UIManager::loadEntriesForCategoryParallel(std::int32_t category_id) {
     }
 
     // Sort by published date (newest first)
-    std::sort(current_entries_.begin(), current_entries_.end(),
-              [](const Entry& a, const Entry& b) { return a.published_at > b.published_at; });
+    std::ranges::sort(current_entries_, std::ranges::greater{}, &Entry::published_at);
 
     selected_entry_ = 0;
     detail_scroll_offset_ = 0;

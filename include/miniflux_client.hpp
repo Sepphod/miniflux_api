@@ -104,7 +104,7 @@ struct InitialData {
 
 // Batch entries result for parallel fetching
 struct BatchEntriesResult {
-    std::int32_t feed_id;
+    std::int32_t feed_id{};
     EntriesResponse entries;
 };
 
