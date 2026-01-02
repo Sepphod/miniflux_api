@@ -27,35 +27,22 @@ void UIManager::run() {
 
 void UIManager::loadData() {
     loading_ = true;
-    status_message_ = "Loading data...";
+    status_message_ = "Loading data (parallel)...";
     error_message_.clear();
 
-    // Get categories
-    auto cat_result = client_->getCategories(true);
-    if (!cat_result) {
-        error_message_ = cat_result.error().message;
-        loading_ = false;
-        return;
-    }
-    categories_ = cat_result.value();
+    // Use parallel request for faster loading
+    auto result = client_->getInitialDataParallel();
 
-    // Get feeds
-    auto feeds_result = client_->getFeeds();
-    if (!feeds_result) {
-        error_message_ = feeds_result.error().message;
+    if (!result) {
+        error_message_ = result.error().message;
         loading_ = false;
         return;
     }
-    feeds_ = feeds_result.value();
 
-    // Get counters
-    auto counters_result = client_->getFeedCounters();
-    if (!counters_result) {
-        error_message_ = counters_result.error().message;
-        loading_ = false;
-        return;
-    }
-    counters_ = counters_result.value();
+    // Extract data from parallel result
+    categories_ = std::move(result->categories);
+    feeds_ = std::move(result->feeds);
+    counters_ = std::move(result->counters);
 
     loading_ = false;
     status_message_ = "Data loaded successfully";
