@@ -1,5 +1,7 @@
 #include "miniflux_client.hpp"
 
+#include <boost/asio/post.hpp>
+#include <boost/asio/thread_pool.hpp>
 #include <format>
 #include <future>
 #include <regex>
@@ -984,6 +986,76 @@ Result<InitialData> MinifluxClient::getInitialDataParallel() {
     }
 
     LOG_DEBUG << "Parallel fetch completed successfully";
+
+    // Return bundled data
+    return InitialData{.categories = std::move(*categories_result),
+                       .feeds = std::move(*feeds_result),
+                       .counters = std::move(*counters_result)};
+}
+
+/**
+ * @brief Fetches initial data in parallel using Boost.Asio thread pool
+ * @return Result containing InitialData bundle or error
+ *
+ * Alternative implementation using Boost.Asio thread pool instead of std::async.
+ * This approach provides better thread management and resource control for
+ * applications that need to execute many concurrent operations.
+ *
+ * Benefits over std::async:
+ * - Controlled number of worker threads (avoids thread explosion)
+ * - Better resource management for high-concurrency scenarios
+ * - Integrated with Boost.Asio ecosystem
+ * - More suitable for production environments with many parallel requests
+ */
+Result<InitialData> MinifluxClient::getInitialDataParallelThreadPool() {
+    LOG_DEBUG << "Fetching initial data with thread pool (categories, feeds, counters)";
+
+    // Create thread pool with hardware concurrency
+    boost::asio::thread_pool pool(3);
+
+    // Use promises to capture results from thread pool tasks
+    std::promise<Result<std::vector<Category>>> categories_promise;
+    std::promise<Result<std::vector<Feed>>> feeds_promise;
+    std::promise<Result<FeedCounters>> counters_promise;
+
+    auto categories_future = categories_promise.get_future();
+    auto feeds_future = feeds_promise.get_future();
+    auto counters_future = counters_promise.get_future();
+
+    // Post tasks to thread pool
+    boost::asio::post(
+        pool, [this, &categories_promise]() { categories_promise.set_value(getCategories()); });
+
+    boost::asio::post(pool, [this, &feeds_promise]() { feeds_promise.set_value(getFeeds()); });
+
+    boost::asio::post(
+        pool, [this, &counters_promise]() { counters_promise.set_value(getFeedCounters()); });
+
+    // Wait for all tasks to complete
+    auto categories_result = categories_future.get();
+    auto feeds_result = feeds_future.get();
+    auto counters_result = counters_future.get();
+
+    // Wait for thread pool to finish all work
+    pool.join();
+
+    // Check for errors and return first one encountered
+    if (!categories_result) {
+        LOG_ERROR << "Failed to fetch categories: " << categories_result.error().message;
+        return std::unexpected(categories_result.error());
+    }
+
+    if (!feeds_result) {
+        LOG_ERROR << "Failed to fetch feeds: " << feeds_result.error().message;
+        return std::unexpected(feeds_result.error());
+    }
+
+    if (!counters_result) {
+        LOG_ERROR << "Failed to fetch counters: " << counters_result.error().message;
+        return std::unexpected(counters_result.error());
+    }
+
+    LOG_DEBUG << "Thread pool fetch completed successfully";
 
     // Return bundled data
     return InitialData{.categories = std::move(*categories_result),

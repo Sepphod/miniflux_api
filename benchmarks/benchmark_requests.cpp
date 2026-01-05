@@ -245,7 +245,7 @@ void BM_SequentialRequests(benchmark::State& state) {
 BENCHMARK(BM_SequentialRequests)->Unit(benchmark::kMillisecond);
 
 /**
- * @brief Benchmark: Parallel Requests
+ * @brief Benchmark: Parallel Requests (std::async)
  *
  * Fetches categories, feeds, and counters in parallel using std::async.
  * Compare this with BM_SequentialRequests to measure the speedup from
@@ -267,6 +267,30 @@ void BM_ParallelRequests(benchmark::State& state) {
     }
 }
 BENCHMARK(BM_ParallelRequests)->Unit(benchmark::kMillisecond);
+
+/**
+ * @brief Benchmark: Parallel Requests (Boost.Asio thread pool)
+ *
+ * Fetches categories, feeds, and counters in parallel using Boost.Asio thread pool.
+ * Compare this with BM_ParallelRequests to measure performance difference between
+ * std::async and thread pool implementations.
+ *
+ * Thread pool provides better resource management for high-concurrency scenarios.
+ */
+void BM_ParallelRequestsThreadPool(benchmark::State& state) {
+    SetupClient();
+
+    for (auto _ : state) {
+        auto result = g_client->getInitialDataParallelThreadPool();
+        benchmark::DoNotOptimize(result);
+
+        if (!result) {
+            state.SkipWithError("Thread pool parallel request failed");
+            break;
+        }
+    }
+}
+BENCHMARK(BM_ParallelRequestsThreadPool)->Unit(benchmark::kMillisecond);
 
 /**
  * @brief Benchmark: Sequential Batch Entry Fetching

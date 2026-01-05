@@ -162,6 +162,7 @@ public:
 
     // Parallel request methods
     Result<InitialData> getInitialDataParallel();
+    Result<InitialData> getInitialDataParallelThreadPool();
     Result<std::vector<BatchEntriesResult>>
     getBatchFeedEntriesParallel(const std::vector<std::int32_t>& feed_ids,
                                 const std::string& status = "unread", std::int32_t limit = 100);
