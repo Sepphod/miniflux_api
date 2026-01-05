@@ -164,8 +164,11 @@ namespace miniflux {
  * @param api_key Miniflux API authentication token
  * @throws std::runtime_error if URL parsing or SSL setup fails
  */
-MinifluxClient::MinifluxClient(std::string server_url, std::string api_key)
-    : server_url_(std::move(server_url)), api_key_(std::move(api_key)) {
+MinifluxClient::MinifluxClient(std::string server_url, std::string api_key,
+                               std::int32_t refresh_interval)
+    : server_url_(std::move(server_url)),
+      api_key_(std::move(api_key)),
+      refresh_interval_seconds_(refresh_interval) {
     LOG_DEBUG << "Initializing MinifluxClient with Boost.Beast";
     LOG_DEBUG << "Server URL: " << server_url_;
     LOG_DEBUG << "OpenSSL version: " << OPENSSL_VERSION_TEXT;
@@ -1041,6 +1044,164 @@ MinifluxClient::getBatchFeedEntriesParallel(const std::vector<std::int32_t>& fee
                              results.size());
 
     return results;
+}
+
+/**
+ * @brief Destructor - ensures auto-refresh thread is stopped
+ */
+MinifluxClient::~MinifluxClient() {
+    stopAutoRefresh();
+}
+
+/**
+ * @brief Background refresh loop that periodically fetches data
+ * @param callback Function to call with refreshed data
+ */
+void MinifluxClient::refreshLoop(RefreshCallback callback) {
+    LOG_INFO << "Auto-refresh thread started with interval: " << refresh_interval_seconds_
+             << " seconds";
+
+    while (auto_refresh_running_.load()) {
+        auto start_time = std::chrono::steady_clock::now();
+
+        try {
+            LOG_DEBUG << "Starting auto-refresh cycle";
+
+            // Fetch initial data (categories, feeds, counters)
+            auto initial_result = getInitialDataParallel();
+            if (!initial_result) {
+                LOG_ERROR << "Auto-refresh: Failed to fetch initial data: "
+                          << initial_result.error().message;
+                // Continue to next cycle despite error
+                std::this_thread::sleep_for(std::chrono::seconds(refresh_interval_seconds_));
+                continue;
+            }
+
+            // Extract feed IDs
+            std::vector<std::int32_t> feed_ids;
+            feed_ids.reserve(initial_result->feeds.size());
+            for (const auto& feed : initial_result->feeds) {
+                feed_ids.push_back(feed.id);
+            }
+
+            // Fetch entries for all feeds
+            std::vector<BatchEntriesResult> entries;
+            if (!feed_ids.empty()) {
+                auto entries_result = getBatchFeedEntriesParallel(feed_ids, "unread", 100);
+                if (!entries_result) {
+                    LOG_ERROR << "Auto-refresh: Failed to fetch entries: "
+                              << entries_result.error().message;
+                    // Continue with partial data
+                } else {
+                    entries = std::move(*entries_result);
+                }
+            }
+
+            // Create refresh data
+            RefreshData refresh_data{.categories = std::move(initial_result->categories),
+                                     .feeds = std::move(initial_result->feeds),
+                                     .counters = std::move(initial_result->counters),
+                                     .entries = std::move(entries)};
+
+            // Queue the data for thread-safe access
+            {
+                std::lock_guard<std::mutex> lock(queue_mutex_);
+                refresh_queue_.push(std::move(refresh_data));
+            }
+            queue_cv_.notify_one();
+
+            // Call callback if provided
+            if (callback) {
+                try {
+                    // Get a copy from the queue for the callback
+                    std::lock_guard<std::mutex> lock(queue_mutex_);
+                    if (!refresh_queue_.empty()) {
+                        callback(refresh_queue_.back());
+                    }
+                } catch (const std::exception& e) {
+                    LOG_ERROR << "Auto-refresh: Exception in callback: " << e.what();
+                }
+            }
+
+            auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(
+                std::chrono::steady_clock::now() - start_time);
+            LOG_DEBUG << "Auto-refresh cycle completed in " << elapsed.count() << " seconds";
+
+        } catch (const std::exception& e) {
+            LOG_ERROR << "Auto-refresh: Unexpected exception: " << e.what();
+        }
+
+        // Sleep for the remaining interval
+        std::this_thread::sleep_for(std::chrono::seconds(refresh_interval_seconds_));
+    }
+
+    LOG_INFO << "Auto-refresh thread stopped";
+}
+
+/**
+ * @brief Starts the auto-refresh background thread
+ * @param callback Function to call with refreshed data
+ */
+void MinifluxClient::startAutoRefresh(RefreshCallback callback) {
+    if (auto_refresh_running_.load()) {
+        LOG_WARNING << "Auto-refresh is already running";
+        return;
+    }
+
+    auto_refresh_running_.store(true);
+    refresh_thread_ = std::make_unique<std::thread>(&MinifluxClient::refreshLoop, this, callback);
+    LOG_INFO << "Auto-refresh started";
+}
+
+/**
+ * @brief Stops the auto-refresh background thread
+ */
+void MinifluxClient::stopAutoRefresh() {
+    if (!auto_refresh_running_.load()) {
+        return;
+    }
+
+    LOG_INFO << "Stopping auto-refresh...";
+    auto_refresh_running_.store(false);
+
+    if (refresh_thread_ && refresh_thread_->joinable()) {
+        refresh_thread_->join();
+    }
+
+    refresh_thread_.reset();
+    LOG_INFO << "Auto-refresh stopped";
+}
+
+/**
+ * @brief Check if auto-refresh is currently running
+ * @return true if auto-refresh is active
+ */
+bool MinifluxClient::isAutoRefreshRunning() const {
+    return auto_refresh_running_.load();
+}
+
+/**
+ * @brief Get and remove the oldest queued refresh data
+ * @return RefreshData from the queue
+ */
+RefreshData MinifluxClient::getQueuedRefreshData() {
+    std::lock_guard<std::mutex> lock(queue_mutex_);
+    if (refresh_queue_.empty()) {
+        return RefreshData{};
+    }
+
+    auto data = std::move(refresh_queue_.front());
+    refresh_queue_.pop();
+    return data;
+}
+
+/**
+ * @brief Check if there is queued refresh data available
+ * @return true if queue has data
+ */
+bool MinifluxClient::hasQueuedRefreshData() const {
+    std::lock_guard<std::mutex> lock(queue_mutex_);
+    return !refresh_queue_.empty();
 }
 
 } // namespace miniflux

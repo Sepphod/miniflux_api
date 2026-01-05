@@ -44,3 +44,15 @@ target_link_libraries(batch_entries_example
 set_target_properties(batch_entries_example PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
 )
+
+# Auto-refresh example
+add_executable(auto_refresh_example auto_refresh_example.cpp)
+
+target_link_libraries(auto_refresh_example
+    PRIVATE 
+        miniflux_api
+)
+
+set_target_properties(auto_refresh_example PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
+)

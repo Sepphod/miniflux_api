@@ -14,6 +14,8 @@ struct ServerConfig {
 struct Preferences {
     std::int32_t refresh_interval{300};
     std::int32_t max_concurrent_requests{5};
+    bool auto_refresh_enabled{false};
+    bool refresh_on_startup{false};
 };
 
 struct Config {
