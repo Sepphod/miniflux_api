@@ -188,7 +188,7 @@ public:
     Result<void> toggleEntryBookmark(std::int32_t entry_id);
 
     // Auto-refresh methods
-    void startAutoRefresh(RefreshCallback callback);
+    void startAutoRefresh(const RefreshCallback& callback);
     void stopAutoRefresh();
     [[nodiscard]] bool isAutoRefreshRunning() const;
     [[nodiscard]] RefreshData getQueuedRefreshData();
@@ -236,7 +236,7 @@ private:
     [[nodiscard]] std::string generateTroubleshootingMessage(const BoostErrorCode& ec) const;
 
     // Auto-refresh helper
-    void refreshLoop(RefreshCallback callback);
+    void refreshLoop(const RefreshCallback& callback);
 
     // Logging helpers
     void logRequestStart(const std::string& method, PathRef path) const;

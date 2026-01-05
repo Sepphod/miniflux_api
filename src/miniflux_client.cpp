@@ -1057,7 +1057,7 @@ MinifluxClient::~MinifluxClient() {
  * @brief Background refresh loop that periodically fetches data
  * @param callback Function to call with refreshed data
  */
-void MinifluxClient::refreshLoop(RefreshCallback callback) {
+void MinifluxClient::refreshLoop(const RefreshCallback& callback) {
     LOG_INFO << "Auto-refresh thread started with interval: " << refresh_interval_seconds_
              << " seconds";
 
@@ -1142,7 +1142,7 @@ void MinifluxClient::refreshLoop(RefreshCallback callback) {
  * @brief Starts the auto-refresh background thread
  * @param callback Function to call with refreshed data
  */
-void MinifluxClient::startAutoRefresh(RefreshCallback callback) {
+void MinifluxClient::startAutoRefresh(const RefreshCallback& callback) {
     if (auto_refresh_running_.load()) {
         LOG_WARNING << "Auto-refresh is already running";
         return;
