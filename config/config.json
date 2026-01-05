@@ -5,6 +5,8 @@
   },
   "preferences": {
     "refresh_interval": 300,
-    "max_concurrent_requests": 5
+    "max_concurrent_requests": 5,
+    "auto_refresh_enabled": true,
+    "refresh_on_startup": true
   }
 }
