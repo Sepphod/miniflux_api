@@ -1,13 +1,19 @@
 #ifndef MINIFLUX_CLIENT_HPP
 #define MINIFLUX_CLIENT_HPP
 
+#include <atomic>
+#include <condition_variable>
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <nlohmann/json.hpp>
 #include <optional>
+#include <queue>
 #include <string>
+#include <thread>
 #include <vector>
 
 // Boost.Beast and Boost.Asio for HTTP/HTTPS
@@ -95,6 +101,12 @@ struct EntriesResponse {
     std::vector<Entry> entries;
 };
 
+// Batch entries result for parallel fetching
+struct BatchEntriesResult {
+    std::int32_t feed_id{};
+    EntriesResponse entries;
+};
+
 // Bundled data structure for parallel requests
 struct InitialData {
     std::vector<Category> categories;
@@ -102,10 +114,12 @@ struct InitialData {
     FeedCounters counters;
 };
 
-// Batch entries result for parallel fetching
-struct BatchEntriesResult {
-    std::int32_t feed_id{};
-    EntriesResponse entries;
+// Complete refresh data including entries
+struct RefreshData {
+    std::vector<Category> categories;
+    std::vector<Feed> feeds;
+    FeedCounters counters;
+    std::vector<BatchEntriesResult> entries;
 };
 
 // Result types using C++23 std::expected
@@ -124,16 +138,18 @@ public:
     using IoContext = boost::asio::io_context;
     using SslContext = boost::asio::ssl::context;
     using BoostErrorCode = boost::system::error_code;
+    using RefreshCallback = std::function<void(const RefreshData&)>;
 
-    explicit MinifluxClient(std::string server_url, std::string api_key);
+    explicit MinifluxClient(std::string server_url, std::string api_key,
+                            std::int32_t refresh_interval = 300);
 
-    ~MinifluxClient() = default;
+    ~MinifluxClient();
 
     // Disable copy, enable move
     MinifluxClient(const MinifluxClient&) = delete;
     MinifluxClient& operator=(const MinifluxClient&) = delete;
-    MinifluxClient(MinifluxClient&&) noexcept = default;
-    MinifluxClient& operator=(MinifluxClient&&) noexcept = default;
+    MinifluxClient(MinifluxClient&&) noexcept = delete;
+    MinifluxClient& operator=(MinifluxClient&&) noexcept = delete;
 
     // API Methods
     Result<std::vector<Category>> getCategories(bool include_counts = true);
@@ -171,6 +187,13 @@ public:
                                const std::string& status);
     Result<void> toggleEntryBookmark(std::int32_t entry_id);
 
+    // Auto-refresh methods
+    void startAutoRefresh(RefreshCallback callback);
+    void stopAutoRefresh();
+    [[nodiscard]] bool isAutoRefreshRunning() const;
+    [[nodiscard]] RefreshData getQueuedRefreshData();
+    [[nodiscard]] bool hasQueuedRefreshData() const;
+
 private:
     std::string server_url_;
     std::string api_key_;
@@ -182,6 +205,14 @@ private:
     // Boost.Asio context
     std::unique_ptr<IoContext> ioc_;
     std::unique_ptr<SslContext> ssl_ctx_;
+
+    // Auto-refresh state
+    std::atomic<bool> auto_refresh_running_{false};
+    std::unique_ptr<std::thread> refresh_thread_;
+    std::int32_t refresh_interval_seconds_{300};
+    std::queue<RefreshData> refresh_queue_;
+    mutable std::mutex queue_mutex_;
+    std::condition_variable queue_cv_;
 
     // Helper methods
     Result<nlohmann::json> makeRequest(const std::string& method, PathRef path,
@@ -203,6 +234,9 @@ private:
     [[nodiscard]] static Result<nlohmann::json> parseJsonResponse(const HttpResponse& res);
 
     [[nodiscard]] std::string generateTroubleshootingMessage(const BoostErrorCode& ec) const;
+
+    // Auto-refresh helper
+    void refreshLoop(RefreshCallback callback);
 
     // Logging helpers
     void logRequestStart(const std::string& method, PathRef path) const;

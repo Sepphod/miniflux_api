@@ -55,6 +55,13 @@ void ConfigManager::loadFromFile(const std::filesystem::path& path) {
                 config_.preferences.max_concurrent_requests =
                     prefs["max_concurrent_requests"].get<int>();
             }
+            if (prefs.contains("auto_refresh_enabled")) {
+                config_.preferences.auto_refresh_enabled =
+                    prefs["auto_refresh_enabled"].get<bool>();
+            }
+            if (prefs.contains("refresh_on_startup")) {
+                config_.preferences.refresh_on_startup = prefs["refresh_on_startup"].get<bool>();
+            }
         }
     } catch (const std::exception& e) {
         LOG_ERROR << "Error loading config file: " << e.what();
