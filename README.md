@@ -171,6 +171,104 @@ While function coverage is complete, there are still opportunities to improve li
 
 The current coverage provides a solid foundation with all critical functionality tested through both unit tests and integration tests with a mock server.
 
+## Sanitizers
+
+Sanitizers are runtime analysis tools that detect bugs like memory leaks, data races, undefined behavior, and memory corruption. They help catch issues during development before they reach production.
+
+### Available Sanitizers
+
+| Sanitizer | Option | Detects | Overhead |
+| --------- | ------ | ------- | -------- |
+| AddressSanitizer | `ENABLE_ASAN` | Memory leaks, buffer overflows, use-after-free | ~2x |
+| ThreadSanitizer | `ENABLE_TSAN` | Data races, deadlocks | 5-15x |
+| UndefinedBehaviorSanitizer | `ENABLE_UBSAN` | Undefined behavior, integer overflow | Minimal |
+| MemorySanitizer | `ENABLE_MSAN` | Uninitialized memory reads | 3x (requires recompiled deps) |
+
+### Building with Sanitizers
+
+```bash
+# AddressSanitizer (recommended for everyday testing)
+cmake -B build -DENABLE_ASAN=ON
+cmake --build build
+
+# ThreadSanitizer (for parallel_example and threading bugs)
+cmake -B build_tsan -DENABLE_TSAN=ON
+cmake --build build_tsan
+
+# UndefinedBehaviorSanitizer (minimal overhead)
+cmake -B build -DENABLE_UBSAN=ON
+cmake --build build
+
+# Combine multiple sanitizers (ASan + UBSan is a common combo)
+cmake -B build -DENABLE_ASAN=ON -DENABLE_UBSAN=ON
+cmake --build build
+```
+
+### Running Tests and Examples with Sanitizers
+
+```bash
+# Run tests with AddressSanitizer
+cd build
+./tests/miniflux_tests
+
+# Run examples to test with real network I/O
+./basic_example
+./parallel_example
+```
+
+If sanitizers detect issues, they will print detailed error reports with stack traces directly to the terminal.
+
+### Logging Sanitizer Output
+
+To save sanitizer output to files:
+
+```bash
+# Method 1: Redirect all output to file
+cd build
+./basic_example 2>&1 | tee sanitizer_output.log
+
+# Method 2: Use environment variables for structured logs
+export ASAN_OPTIONS="log_path=./logs/asan:print_summary=1"
+mkdir -p logs
+./basic_example
+
+# For ThreadSanitizer
+export TSAN_OPTIONS="log_path=./logs/tsan:second_deadlock_stack=1"
+./parallel_example
+
+# More verbose output
+export ASAN_OPTIONS="log_path=./logs/asan:verbosity=1:print_stats=1"
+```
+
+### Recommended Testing Strategy
+
+1. **Daily Development**: Use AddressSanitizer + UndefinedBehaviorSanitizer
+
+   ```bash
+   cmake -B build -DENABLE_ASAN=ON -DENABLE_UBSAN=ON
+   cmake --build build
+   cd build && ./tests/miniflux_tests
+   ```
+
+2. **Threading Tests**: Use ThreadSanitizer on parallel code
+
+   ```bash
+   cmake -B build_tsan -DENABLE_TSAN=ON
+   cmake --build build_tsan
+   cd build_tsan && ./parallel_example
+   ```
+
+3. **CI/CD Pipeline**: Run all sanitizers in separate build configurations
+
+   ```bash
+   # In your CI script
+   cmake -B build_asan -DENABLE_ASAN=ON -DENABLE_UBSAN=ON
+   cmake --build build_asan
+   cd build_asan && ctest --output-on-failure
+   ```
+
+**Note:** MemorySanitizer (`ENABLE_MSAN`) requires all dependencies (OpenSSL, Boost, GoogleTest) to be compiled with MSan, which is impractical for most projects. Use AddressSanitizer instead for memory issue detection.
+
 ## Performance Benchmarking
 
 Measure the runtime performance of API requests using Google Benchmark:
