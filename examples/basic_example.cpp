@@ -41,7 +41,7 @@ int main() {
 
     std::cout << "╔════════════════════════════════════════╗" << '\n';
     std::cout << "║   Miniflux Terminal Client v1.1        ║" << '\n';
-    std::cout << "║   (with Parallel & Auto-Refresh)      ║" << '\n';
+    std::cout << "║   (with Parallel & Auto-Refresh)       ║" << '\n';
     std::cout << "╚════════════════════════════════════════╝" << '\n';
     std::cout << '\n';
 
@@ -110,49 +110,15 @@ int main() {
     std::cout << std::format("  • {} feeds\n", data_result->feeds.size());
     std::cout << std::format("  • {} counters\n", data_result->counters.reads.size());
 
-    // Define callback for refresh updates
-    auto refresh_callback = [](const miniflux::RefreshData& data) {
-        auto now = std::chrono::system_clock::now();
-        auto time = std::chrono::system_clock::to_time_t(now);
-        // std::cout << "\n" << std::string(60, '=') << '\n';
-        // std::cout << "=== Refresh Update at " << std::ctime(&time);
-        // std::cout << "Categories: " << data.categories.size() << '\n';
-        // std::cout << "Feeds: " << data.feeds.size() << '\n';
-
-        // // Display category information
-        // std::cout << "\nCategory Details:" << '\n';
-        // for (const auto& category : data.categories) {
-        //     std::cout << "  - " << category.title << " (ID: " << category.id
-        //               << ", Feeds: " << category.feed_count << ", Unread: " <<
-        //               category.total_unread
-        //               << ")" << '\n';
-        // }
-
-        // // Display feed information
-        // std::cout << "\nFeed Details:" << '\n';
-        // for (const auto& feed : data.feeds) {
-        //     std::cout << "  - " << feed.title << " (ID: " << feed.id << ")" << '\n';
-        // }
-
-        // // Display entries summary
-        // std::cout << "\nEntries Summary:" << '\n';
-        // std::int32_t total_entries = 0;
-        // for (const auto& batch : data.entries) {
-        //     total_entries += static_cast<std::int32_t>(batch.entries.entries.size());
-        //     if (!batch.entries.entries.empty()) {
-        //         std::cout << "  Feed " << batch.feed_id << ": " << batch.entries.entries.size()
-        //                   << " unread entries" << '\n';
-        //     }
-        // }
-        // std::cout << "Total unread entries across all feeds: " << total_entries << '\n';
-
-        // std::cout << std::string(60, '=') << '\n';
-    };
-
     // Start auto-refresh before UI
+    // The UIManager will automatically apply refreshed data in the background
     std::cout << "\n⚡ Starting auto-refresh..." << '\n';
     std::cout << "  • Data will be updated every " << config.preferences.refresh_interval
               << " seconds in the background" << '\n';
+    std::cout << "  • UI will automatically update without user interaction" << '\n';
+
+    // Empty callback - UIManager handles the updates automatically
+    auto refresh_callback = [](const miniflux::RefreshData&) {};
     client->startAutoRefresh(refresh_callback);
     std::cout << "✓ Auto-refresh active" << '\n';
 

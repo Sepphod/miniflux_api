@@ -1,9 +1,11 @@
 #ifndef UI_MANAGER_HPP
 #define UI_MANAGER_HPP
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "ftxui/component/screen_interactive.hpp"
@@ -45,9 +47,16 @@ private:
     // Scrolling for detail view
     std::int32_t detail_scroll_offset_ = 0;
 
+    // Background refresh
+    std::atomic<bool> refresh_monitor_running_{false};
+    std::unique_ptr<std::thread> refresh_monitor_thread_;
+
     // Methods
     void loadData();
     void refreshData();
+    void checkAndApplyQueuedRefreshData();
+    void startBackgroundRefreshMonitor();
+    void stopBackgroundRefreshMonitor();
     void loadEntriesForFeed(std::int32_t feed_id);
     void loadEntriesForCategoryParallel(std::int32_t category_id);
     void markEntryAsRead(std::int32_t entry_id);
