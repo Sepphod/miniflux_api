@@ -20,9 +20,15 @@ void UIManager::run() {
     // Load initial data
     loadData();
 
+    // Start background refresh monitor to automatically apply queued data
+    startBackgroundRefreshMonitor();
+
     // Create and run UI
     auto component = createMainComponent();
     screen_.Loop(component);
+
+    // Stop background refresh monitor when UI exits
+    stopBackgroundRefreshMonitor();
 }
 
 void UIManager::loadData() {
@@ -49,7 +55,68 @@ void UIManager::loadData() {
 }
 
 void UIManager::refreshData() {
+    // First, check if there's pre-fetched data from auto-refresh
+    if (client_->hasQueuedRefreshData()) {
+        auto data = client_->getQueuedRefreshData();
+
+        categories_ = std::move(data.categories);
+        feeds_ = std::move(data.feeds);
+        counters_ = std::move(data.counters);
+
+        status_message_ = "Data refreshed from auto-refresh cache";
+        loading_ = false;
+        return;
+    }
+
+    // Fallback: manually fetch if no cached data available
     loadData();
+}
+
+void UIManager::checkAndApplyQueuedRefreshData() {
+    // Check for and apply queued refresh data from background auto-refresh
+    // This can be called periodically or on-demand
+    if (client_->hasQueuedRefreshData()) {
+        auto data = client_->getQueuedRefreshData();
+
+        categories_ = std::move(data.categories);
+        feeds_ = std::move(data.feeds);
+        counters_ = std::move(data.counters);
+
+        status_message_ = "Background refresh applied";
+    }
+}
+
+void UIManager::startBackgroundRefreshMonitor() {
+    if (refresh_monitor_running_.load()) {
+        return;
+    }
+
+    refresh_monitor_running_.store(true);
+    refresh_monitor_thread_ = std::make_unique<std::thread>([this]() {
+        while (refresh_monitor_running_.load()) {
+            // Check for queued data every 2 seconds
+            std::this_thread::sleep_for(std::chrono::seconds(2));
+
+            if (client_->hasQueuedRefreshData()) {
+                // Use screen_.Post() to safely update UI from background thread
+                screen_.Post([this]() { checkAndApplyQueuedRefreshData(); });
+            }
+        }
+    });
+}
+
+void UIManager::stopBackgroundRefreshMonitor() {
+    if (!refresh_monitor_running_.load()) {
+        return;
+    }
+
+    refresh_monitor_running_.store(false);
+
+    if (refresh_monitor_thread_ && refresh_monitor_thread_->joinable()) {
+        refresh_monitor_thread_->join();
+    }
+
+    refresh_monitor_thread_.reset();
 }
 
 void UIManager::loadEntriesForFeed(std::int32_t feed_id) {
@@ -71,6 +138,7 @@ void UIManager::loadEntriesForFeed(std::int32_t feed_id) {
     loading_ = false;
     status_message_ = std::format("Loaded {} entries", current_entries_.size());
 }
+
 void UIManager::loadEntriesForCategoryParallel(std::int32_t category_id) {
     loading_ = true;
     status_message_ = "Loading entries (parallel - all feeds)...";
