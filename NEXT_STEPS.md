@@ -121,8 +121,8 @@ Current: 84% line, 44.7% branch coverage
 
 ## 📝 Immediate Quick Wins
 
-1. **Add LICENSE file** - 5 minutes
-2. **Add version to README** - 2 minutes
+1. ~~**Add LICENSE file** - 5 minutes~~
+2. ~~**Add version to README** - 2 minutes~~
 3. **Create CHANGELOG.md** - 10 minutes
 4. **Add badges to README** (build status, coverage) - after CI setup
 5. **Create issue templates** (bug report, feature request) - 15 minutes
@@ -132,7 +132,7 @@ Current: 84% line, 44.7% branch coverage
 Start with:
 
 1. **CI/CD setup** (GitHub Actions) - automates quality checks
-2. **Add LICENSE and CHANGELOG** - professional polish
+2. **Add ~~LICENSE~~ and CHANGELOG** - professional polish
 3. **Improve error handling** - makes library more robust
 4. **API documentation** - makes it usable
 

@@ -541,7 +541,11 @@ The project uses a clang-format configuration based on LLVM style with:
 
 ## License
 
-[Add your license here]
+Miniflux API C++ Library is distributed under the terms of the Apache License 2.0. See [LICENSE](LICENSE) for the full text.
+
+## Version
+
+0.2.0
 
 ## Contributing
 
