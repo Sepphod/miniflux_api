@@ -47,6 +47,24 @@ cmake -DENABLE_BENCHMARKING=ON -DENABLE_CLANG_TIDY=ON -DCMAKE_BUILD_TYPE=Release
 
 ## Building
 
+### Platform Notes (macOS vs Linux)
+
+**macOS (Apple):** The project defaults to Homebrew Clang as configured in CMake. After installing LLVM, configure and build normally:
+
+```bash
+mkdir build && cd build
+cmake ..
+cmake --build .
+```
+
+**Linux:** You can use GCC by enabling the Linux compiler option:
+
+```bash
+mkdir build && cd build
+cmake -DUSE_GCC_ON_LINUX=ON ..
+cmake --build .
+```
+
 ### Standard Build
 
 ```bash

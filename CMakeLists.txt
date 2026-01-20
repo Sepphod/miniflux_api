@@ -1,10 +1,17 @@
 cmake_minimum_required(VERSION 3.25)
 
-# Use Clang compiler from Homebrew
-# IMPORTANT: Must be set BEFORE project() command
-# You can find them with: brew --prefix llvm
-set(CMAKE_C_COMPILER "/opt/homebrew/opt/llvm/bin/clang")
-set(CMAKE_CXX_COMPILER "/opt/homebrew/opt/llvm/bin/clang++")
+# Compiler selection (must be set BEFORE project())
+option(USE_GCC_ON_LINUX "Use GCC/G++ on Linux instead of Clang" OFF)
+
+if(APPLE)
+    # Use Clang compiler from Homebrew
+    # You can find them with: brew --prefix llvm
+    set(CMAKE_C_COMPILER "/opt/homebrew/opt/llvm/bin/clang")
+    set(CMAKE_CXX_COMPILER "/opt/homebrew/opt/llvm/bin/clang++")
+elseif(UNIX AND USE_GCC_ON_LINUX)
+    set(CMAKE_C_COMPILER "gcc")
+    set(CMAKE_CXX_COMPILER "g++")
+endif()
 
 project(miniflux_api VERSION 0.2.0 LANGUAGES CXX)
 
